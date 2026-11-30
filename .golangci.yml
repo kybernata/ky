@@ -1,0 +1,20 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - errcheck
+    - unused
+    - revive
+    - forbidigo
+  settings:
+    forbidigo:
+      forbid:
+        - pattern: 'fmt\.Print(f|ln)?$'
+          msg: "use an explicit writer for command output"
+
+formatters:
+  enable:
+    - gofumpt

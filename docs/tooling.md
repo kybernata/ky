@@ -1,0 +1,15 @@
+# Development hygiene
+
+`flake.nix` pins nixpkgs to `b7c2ada94fe99c15b0dbcf4d11fd7850b957a436`, matching the inspected Kybernata tooling baseline. The lock selects Go 1.26.5, gofumpt, golangci-lint, GNU make, shellcheck, pre-commit and git-cliff. The development shell includes a C compiler for the Go race detector; the application build separately uses `CGO_ENABLED=0`. Linux and macOS shell definitions are provided; a definition is not runtime validation on that platform.
+
+- `make fmt`: format Go source.
+- `make check`: formatting, shellcheck, explicit golangci lint set, unit/contract tests and cgo-free build.
+- `make race`: Go race detector (needs the compiler from the development shell).
+- `make hooks`: install pre-commit and conventional commit-message hooks locally.
+- `make changelog`: derive an ignored candidate changelog using git-cliff; no release is published.
+
+CI uses SHA-pinned checkout and Nix installer actions with read-only repository permissions. It runs hooks, checks and race detection. There is no deployment or publishing workflow. Before the first commit, untracked files must be added to Git's index for Nix's Git-source filter to see them (`git add -N .` is sufficient during development). The first upstream CI run still requires an authorized push.
+
+`.agents/setup` warms the pinned shell/modules, installs local hooks and adds an idempotent repository-scoped login-shell hook. It requires an existing Nix flakes installation and performs no model calls, authentication or service launches. Run it twice to check the warm path. It does not change global Go tools or install direnv; `.envrc` is optional. Setup becomes available to future project orbs only after delivery/configuration selects this repository and these files.
+
+The hygiene follows `kybernata/kybernata` tooling commit `f2e823cef0c346dc3be711b1970db900a307712a` (Beau Simensen), including the Nix pin, explicit lint set, hook layout, commit-message check and git-cliff configuration. This was inspected as an implementation reference, not fetched as an up-to-date product contract. The check scripts and git-cliff configuration were adapted from that repository's Toolsmith-derived tooling. The original Toolsmith MIT notice is preserved in [third-party/toolsmith.LICENSE](third-party/toolsmith.LICENSE) for that reused material. ky as a whole is separately licensed under the root [MIT License](../LICENSE).

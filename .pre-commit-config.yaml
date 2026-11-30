@@ -1,0 +1,36 @@
+# Adapted from Kybernata/Toolsmith; attribution: docs/tooling.md.
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: '(^|/)testdata/'
+      - id: end-of-file-fixer
+        exclude: '(^|/)testdata/'
+      - id: check-yaml
+      - id: check-merge-conflict
+  - repo: local
+    hooks:
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck
+        language: system
+        types: [shell]
+      - id: gofumpt
+        name: gofumpt check
+        entry: contrib/check-gofumpt
+        language: system
+        files: '\.go$'
+      - id: golangci-lint
+        name: golangci-lint run
+        entry: golangci-lint run
+        language: system
+        pass_filenames: false
+        files: '\.go$'
+      - id: conventional-commit-msg
+        name: conventional commit message
+        entry: contrib/check-commit-msg
+        language: system
+        stages: [commit-msg]

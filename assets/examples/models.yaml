@@ -1,0 +1,73 @@
+# Starting catalog of model definitions for ky and applications built on it.
+#
+# Print it with `ky --print-models-example`; save it as models.yaml in the
+# application's own configuration namespace (for ky, ~/.config/ky/models.yaml), then
+# set the pair you want in config.yaml:
+#
+#   provider: acme-openai
+#   model: Aboleth
+#
+# The file resolves as one whole. A catalog you write does not merge with an installed
+# or embedded one, so copy the entries you need rather than expecting these to stay
+# visible behind yours. Nothing here is contacted, verified or installed: ky reads
+# definitions and stops.
+#
+# `limits` are operator-declared metadata, not measurements. Context maintenance is
+# sized from them, so a wrong number mis-times summarization; zero means unknown, not
+# verified. They are not quotas, and not a guarantee that an endpoint accepts a request
+# ky priced as fitting.
+version: 1
+providers:
+  # One entry per endpoint and API dialect. `api` selects the protocol, and only
+  # openai-chat-completions is implemented today: an entry naming anything else is
+  # reported as an unsupported combination rather than attempted or rerouted.
+  acme-openai:
+    api: openai-chat-completions
+    # The prefix ky appends `/chat/completions` to. Include `/v1` where your gateway
+    # expects it; do not add the suffix itself. A named provider's URL outranks
+    # KY_BASE_URL and config `base_url`; --base-url outranks this one.
+    base_url: https://your-litellm.example/v1
+    # A credential source, never a credential. ky reads the named variable at startup
+    # and refuses to begin work when a named provider's source is empty or unset. Use
+    # `auth: {type: none}` for a server that takes no key.
+    auth: {type: api_key, env: LITELLM_API_KEY}
+    # Optional labels for listings and the footer; the key stays the ID sent to the
+    # endpoint and used in config, and an omitted label displays the key itself.
+    display_name: ACME Gateway
+    models:
+      # Keys are exact wire model IDs, sent unchanged. Behind a gateway, use the public
+      # alias it accepts, not an upstream weight name. A bare `~` or an empty value is
+      # the empty definition, so `SomeModel: ~` declares an ID with no limits or
+      # defaults; declare sizes where you know them, since zero means unknown.
+      Aboleth:
+        display_name: Aboleth 1M
+        limits: {context_window: 1048576, max_output: 131072}
+        # `defaults` are preferred request settings, kept apart from the capacity
+        # above: `max_output` is the max_tokens sent unless --max-output says
+        # otherwise, and compact_* sizes maintenance. CLI flags win, including an
+        # explicit zero. Omitted values fall back to common config and engine defaults.
+        #
+        # A reasoning model spends its thinking from the same budget as its answer,
+        # in work requests and in summaries alike, so a small compact_output can end
+        # a summary before any text arrives. Servers such as vLLM reject a request
+        # whose prompt plus max_tokens exceeds the window; the compaction reserve is
+        # never smaller than max_output, so it keeps that room free.
+        defaults: {max_output: 131072, compact_output: 32768}
+      Roc:
+        limits: {context_window: 1048576, max_output: 131072}
+        # A smaller request allowance and a maintenance reserve of a quarter of the
+        # window, wider than the default fifth, so summarization starts earlier.
+        defaults: {max_output: 65536, compact_output: 32768, compact_reserve: 262144}
+      Wyvern:
+        limits: {context_window: 262144, max_output: 32768}
+        defaults: {max_output: 32768, compact_output: 32768}
+  # A local server on your own machine, needing no credential source at all, so the
+  # entry can be shared by anyone using it without carrying a key.
+  local:
+    api: openai-chat-completions
+    base_url: http://127.0.0.1:11434/v1
+    auth: {type: none}
+    models:
+      qwen3:
+        limits: {context_window: 32768, max_output: 8192}
+        defaults: {max_output: 4096, compact_output: 2048}

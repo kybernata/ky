@@ -1,0 +1,8 @@
+base_url: ""
+model: ""
+key_env: XY_API_KEY
+max_output: 0
+messaging_port: ""
+system_prompt: prompts/system.md
+company:
+  context: company/context.md

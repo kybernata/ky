@@ -1,0 +1,50 @@
+# Xy's model definitions example, in place of the one Ky ships.
+#
+# This file outranks Ky's for Xy and every application that puts its own layer ahead of
+# the Ky layer: asset resolution is per file, so replacing `examples/models.yaml`
+# changes only the printed example. Delete it and `xy --print-models-example` prints
+# Ky's generic starting catalog instead. An installation can also drop a file at the
+# same path below its share directory to speak for every user of one deployment.
+#
+# Save as ~/.config/xy/models.yaml, then name the pair in ~/.config/xy/config.yaml:
+#
+#   provider: company-gateway
+#   model: xy-large
+#
+# `limits` are declared here by whoever maintains this file. They are metadata, not
+# measurements: context maintenance is sized from them, and zero means unknown rather
+# than verified. Update them when the gateway changes, or remove them and let requests
+# carry explicit flags.
+version: 1
+providers:
+  company-gateway:
+    api: openai-chat-completions
+    # Ky appends `/chat/completions` to this prefix. The gateway URL below is
+    # illustrative; the directory's own deployment notes are authoritative.
+    base_url: https://gateway.company.example/v1
+    # A source, not a secret. Xy refuses to begin work when a named provider's source
+    # is empty or unset, so an unexported XY_API_KEY stops at startup rather than
+    # arriving mid-run as the gateway's own authentication failure.
+    auth: {type: api_key, env: XY_API_KEY}
+    models:
+      # Only the aliases the gateway publishes are listed: an entry here is an exact
+      # wire model ID, sent unchanged.
+      xy-large:
+        limits: {context_window: 2027776, max_output: 128000}
+        defaults: {max_output: 32000, compact_output: 8192}
+      xy-fast:
+        limits: {context_window: 262144, max_output: 32768}
+        # A conservative reserve for a small window, so maintenance is not timed by
+        # the request allowance alone.
+        defaults: {max_output: 8192, compact_output: 4096, compact_reserve: 65536}
+  # A workstation-side model server, needing nothing from the directory: local models
+  # belong in this file too, because the alternative is retyping a window size on every
+  # launch.
+  local:
+    api: openai-chat-completions
+    base_url: http://127.0.0.1:11434/v1
+    auth: {type: none}
+    models:
+      qwen3:
+        limits: {context_window: 32768, max_output: 8192}
+        defaults: {max_output: 4096, compact_output: 2048}

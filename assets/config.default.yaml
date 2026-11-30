@@ -1,0 +1,7 @@
+provider: ""
+base_url: ""
+model: ""
+key_env: KY_API_KEY
+max_output: 0
+messaging_port: ""
+system_prompt: prompts/system.md

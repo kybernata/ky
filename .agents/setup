@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Warm the pinned toolchain; no credentials, inference, or services.
+set -euo pipefail
+root="$(dirname "$(dirname "$(realpath "$0")")")"
+command -v nix >/dev/null || { echo 'Nix with flakes is required; see docs/tooling.md.' >&2; exit 1; }
+nix print-dev-env "$root" >/dev/null
+marker="# ky development environment: $root"
+if ! grep -Fqx "$marker" "$HOME/.bash_profile" 2>/dev/null; then
+  printf -v quoted_root '%q' "$root"
+  cat >> "$HOME/.bash_profile" <<EOF
+
+$marker
+if [[ -z "\${IN_NIX_SHELL:-}" && ( "\${PWD}" == $quoted_root || "\${PWD}" == $quoted_root/* ) ]]; then
+  eval "\$(nix print-dev-env $quoted_root)"
+fi
+EOF
+fi
+nix develop "$root" --command go mod download
+nix develop "$root" --command go version
+nix develop "$root" --command make hooks
