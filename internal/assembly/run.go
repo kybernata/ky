@@ -59,10 +59,13 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 	if len(args) > 0 && args[0] == "cleanup-runtime" {
 		return cleanupRuntime(ctx, args[1:], out, stderr)
 	}
+	if len(args) > 0 && args[0] == "retained-history" {
+		return retainedHistory(ctx, args[1:], out, stderr)
+	}
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() {
-		_, _ = fmt.Fprintf(stderr, "Usage: %s [flags]\n       %s debug-recent-errors [flags] (offline JSON export)\n       %s cleanup-runtime --directory <absolute-dir> [--after <next>] (offline discovery maintenance)\n", name, name, name)
+		_, _ = fmt.Fprintf(stderr, "Usage: %s [flags]\n       %s debug-recent-errors [flags] (offline JSON export)\n       %s cleanup-runtime --directory <absolute-dir> [--after <next>] (offline discovery maintenance)\n       %s retained-history --store <absolute-dir> [--conversation <id>] (read-only saved history)\n", name, name, name, name)
 		flags.PrintDefaults()
 	}
 	root := os.Getenv("XDG_STATE_HOME")

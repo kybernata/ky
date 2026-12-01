@@ -426,3 +426,33 @@ sample. A controlled changed-prompt comparison produced a stale answer prefix
 with both compacted and full history despite correct current prompt delivery.
 Treat prepared-input evidence as evidence of the selected input, not model
 adherence; keep original qualified records available for operational decisions.
+
+## Offline retained-history interface
+
+`ky retained-history --store /absolute/existing/store` (also `kyl`) lists saved
+conversation metadata with `protocol: "ky-retained-v1"`, the native `store_id`
+and `conversations`. Adding `--conversation <native-id>` selects exactly that
+conversation and adds its original ordered `records` (absent for empty history).
+Record envelopes, sequence gaps, unknown kinds and raw JSON are preserved; this
+is not a prepared/compacted model-input view. Missing conversations fail rather
+than selecting a recent conversation. Store and metadata/records come from one
+SQLite read transaction. No live execution ID or control handle is invented.
+
+Unlike the legacy `--list`/`--history` path, this command runs before application
+configuration, extensions, providers, owner locks, runtime discovery or engine
+initialization. An explicit absolute store path is required. It opens only an
+existing database with SQLite `mode=ro` and `query_only`, creates no directories,
+performs no migrations, acquires no execution and never reconciles pending
+commands or interrupted tools. Older stores without optional provider/title
+tables return absent metadata without backfilling them. Existing offline flags
+and live v1/v2 owner contracts are unchanged.
+
+Ordinary SQLite WAL shared-memory/sidecar coordination may still be needed when
+a writer is open; read-only does not claim an immutable filesystem or permit
+ignoring uncheckpointed WAL. Saved records and schema are never changed. Access
+is the existing local OS-account boundary; connectors remain responsible for
+selected stores and conversation scopes. No recursive discovery, subprocess
+supervision service, native launch, inference, resume or tool replay is added.
+The snapshot is currently unpaged; callers may bound transport and project
+their own pages without treating sequence gaps as missing records. Ephemeral
+owner-lifetime history cannot be recovered through this interface.
