@@ -28,12 +28,15 @@ func nativeResume(e *harness.Engine, flags *flag.FlagSet) application.ResumePlan
 		return plan
 	}
 	plan.Args = []string{"--store=" + directory, "--resume=" + e.Target.Conversation}
-	for _, name := range []string{"provider", "base-url", "model", "key-env", "max-output", "messaging-port", "system-prompt", "context-window", "auto-compact", "compact-reserve", "compact-recent", "compact-output", "headless", "plain", "herdr"} {
+	for _, name := range []string{"provider", "base-url", "model", "key-env", "max-output", "messaging-port", "system-prompt", "context-window", "auto-compact", "compact-reserve", "compact-recent", "compact-output", "headless", "plain", "herdr", "terminal-status"} {
 		if f := flags.Lookup(name); f != nil {
 			// Automatic detection needs no activation argument. Preserve explicit
 			// opt-out for old callers that already used --herdr=false.
 			if name == "herdr" && f.Value.String() == "true" {
 				continue
+			}
+			if name == "terminal-status" && f.Value.String() == "true" {
+				continue // Preserve only the explicit opt-out from the default.
 			}
 			value := f.Value.String()
 			if name == "messaging-port" && value != "" {

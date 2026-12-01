@@ -85,6 +85,7 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 	listModels := flags.Bool("list-models", false, "list configured provider/model definitions as JSON; offline, no history store")
 	printExample := flags.Bool("print-models-example", false, "print a commented models.yaml starting catalog and exit; offline, no keys, no history store")
 	herdr := flags.Bool("herdr", true, "legacy Herdr switch; automatic in Herdr, false disables reporting")
+	terminalStatus := flags.Bool("terminal-status", true, "emit OSC 7501 program status on foreground terminal output; false disables (not headless or redirected output)")
 	provider := flags.String("provider", os.Getenv(prefix+"PROVIDER"), "provider key in models.yaml; empty selects a direct connection")
 	base := flags.String("base-url", os.Getenv(prefix+"BASE_URL"), "OpenAI-compatible API prefix, e.g. https://host/v1")
 	model := flags.String("model", os.Getenv(prefix+"MODEL"), "gateway model ID")
@@ -332,6 +333,7 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 		return err
 	}
 	defer func() { result = errors.Join(result, e.Close()) }()
+	e.TerminalStatus = *terminalStatus
 	// Preserve the invoked name (including kyl/xyl and custom symlinks), not
 	// the application asset namespace or a symlink-resolved binary identity.
 	if executable, err := exec.LookPath(os.Args[0]); err == nil {

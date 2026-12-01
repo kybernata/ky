@@ -18,6 +18,7 @@ import (
 
 	"github.com/kybernata/ky/internal/harness"
 	"github.com/kybernata/ky/internal/status"
+	"github.com/kybernata/ky/internal/terminalstatus"
 )
 
 type inputRead struct {
@@ -85,6 +86,8 @@ func Run(ctx context.Context, e *harness.Engine, name string, input io.Reader, o
 		result = errors.Join(result, reader.Close())
 	}()
 	t := &transcript{out: output, styled: terminal(output) && os.Getenv("TERM") != "dumb" && os.Getenv("NO_COLOR") == "" && !plain, hidden: make(map[int64]bool)}
+	reports := terminalstatus.Start(e, name, output)
+	defer reports.Close(output)
 	defer func() { t.clearProgress(); t.endLive(); result = errors.Join(result, t.err) }()
 	if interactive {
 		// Push Kitty disambiguation where supported. Legacy terminals ignore it;
@@ -127,6 +130,11 @@ func Run(ctx context.Context, e *harness.Engine, name string, input io.Reader, o
 	started := time.Now()
 	busy := false
 	for {
+		if reports != nil {
+			// One coordinator writes both transcript/editor bytes and reports.
+			// A terminal rejecting optional status must not fail native work.
+			_, _ = io.WriteString(output, reports.String())
+		}
 		if !prompting {
 			o, err := e.Observe(t.cursor)
 			if err != nil {

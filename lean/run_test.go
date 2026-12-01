@@ -1,6 +1,7 @@
 package lean_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -27,7 +28,8 @@ func TestHeadlessReadinessResumeAndCleanup(t *testing.T) {
 	runtime := t.TempDir()
 	t.Setenv("XDG_RUNTIME_DIR", runtime)
 	store := t.TempDir()
-	spec := application.Spec{Assets: asset.Options{ConfigHome: t.TempDir()}, Stdout: io.Discard, Stderr: io.Discard}
+	var output bytes.Buffer
+	spec := application.Spec{Assets: asset.Options{ConfigHome: t.TempDir()}, Stdout: &output, Stderr: io.Discard}
 	args := []string{"--headless", "--store", store, "--base-url", "https://provider.invalid", "--model", "fixture", "--key-env", ""}
 	var previous harness.State
 	for iteration := range 2 {
@@ -127,6 +129,9 @@ func TestHeadlessReadinessResumeAndCleanup(t *testing.T) {
 			}
 		case <-time.After(5 * time.Second):
 			t.Fatal("headless shutdown hung")
+		}
+		if strings.Contains(output.String(), "7501;") {
+			t.Fatal("terminal status leaked into headless output")
 		}
 		transport.CloseIdleConnections()
 		if _, err := os.Stat(path); !os.IsNotExist(err) {

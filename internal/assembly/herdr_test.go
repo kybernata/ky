@@ -140,6 +140,9 @@ func TestHerdrActivityAndRelease(t *testing.T) {
 			if tc.name == "ky" && tc.mode == "ephemeral" {
 				args = append(args, "--herdr") // Old launch recipes still parse.
 			}
+			if tc.name == "xy" {
+				args = append(args, "--terminal-status=false")
+			}
 			var stderr bytes.Buffer
 			// An empty config home keeps the developer's own config.yaml and
 			// models.yaml (a default provider, say) out of the fixture launch.
@@ -160,6 +163,9 @@ func TestHerdrActivityAndRelease(t *testing.T) {
 						if !strings.Contains("\x00"+strings.Join(argv, "\x00")+"\x00", "\x00"+want+"\x00") {
 							t.Fatalf("resume lost %q: %v", want, argv)
 						}
+					}
+					if got := strings.Contains(strings.Join(argv, "\x00"), "--terminal-status=false"); got != (tc.name == "xy") || e.TerminalStatus != (tc.name != "xy") {
+						t.Fatalf("terminal-status opt-out lost or default disabled: %v", argv)
 					}
 				} else if entry["resume"] != "" {
 					t.Fatalf("nonrestorable session advertised resume: %s", entry["resume"])

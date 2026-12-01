@@ -25,6 +25,7 @@ import (
 
 	"github.com/kybernata/ky/internal/harness"
 	"github.com/kybernata/ky/internal/status"
+	"github.com/kybernata/ky/internal/terminalstatus"
 )
 
 type tick struct{}
@@ -44,6 +45,8 @@ type model struct {
 	width  int
 	termH  int
 	caller string
+
+	programStatus *terminalstatus.Reporter
 
 	focus  int
 	follow bool
@@ -190,6 +193,8 @@ func Run(e *harness.Engine) error {
 // RunApplication renders a named application's foreground composer until the
 // user exits or ctx is canceled. The caller retains ownership of the engine.
 func RunApplication(ctx context.Context, e *harness.Engine, name string) error {
+	reports := terminalstatus.Start(e, name, os.Stdout)
+	defer reports.Close(os.Stdout)
 	m := model{
 		engine:     e,
 		draft:      newDraft(true),
@@ -203,6 +208,8 @@ func RunApplication(ctx context.Context, e *harness.Engine, name string) error {
 		hasDark:    true,
 		groupOpen:  map[string]bool{},
 		resultOpen: map[string]bool{},
+
+		programStatus: reports,
 	}
 	m.draft.Placeholder = "Message " + name + "…"
 	program := tea.NewProgram(m)
@@ -222,7 +229,14 @@ func RunApplication(ctx context.Context, e *harness.Engine, name string) error {
 }
 
 func (m model) Init() tea.Cmd {
-	return tea.Batch(poll(), gitBranch(m.engine.Session.Directory), tea.RequestForegroundColor, tea.RequestBackgroundColor)
+	return tea.Batch(m.reportProgramStatus(), poll(), gitBranch(m.engine.Session.Directory), tea.RequestForegroundColor, tea.RequestBackgroundColor)
+}
+
+func (m model) reportProgramStatus() tea.Cmd {
+	if m.programStatus == nil {
+		return nil
+	}
+	return tea.Raw(m.programStatus)
 }
 
 func poll() tea.Cmd {
@@ -245,9 +259,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ticks++
 		m.refresh()
 		if m.ticks%100 == 0 {
-			return m, tea.Batch(poll(), gitBranch(m.engine.Session.Directory))
+			return m, tea.Batch(m.reportProgramStatus(), poll(), gitBranch(m.engine.Session.Directory))
 		}
-		return m, poll()
+		return m, tea.Batch(m.reportProgramStatus(), poll())
 	case tea.ColorProfileMsg:
 		m.profile = msg.Profile
 		m.applyTermColors()

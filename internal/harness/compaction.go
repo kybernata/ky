@@ -720,6 +720,15 @@ func (e *Engine) compactionFinishedLocked(err error, c *Compaction) {
 			e.compaction.Status = "canceled"
 		}
 	}
+	// Automatic compaction stays inside the work run's busy interval. Idle
+	// maintenance has its own interval, never a task-success report.
+	if !e.active {
+		state := "idle"
+		if err != nil && !errors.Is(err, context.Canceled) {
+			state = "error"
+		}
+		e.programStatusLocked(state)
+	}
 }
 
 // recordUsage keeps endpoint-reported accounting as its own history record and

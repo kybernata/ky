@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"syscall"
@@ -18,13 +19,20 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/creack/pty"
+	"github.com/kybernata/ky/internal/harness"
 )
 
 func TestRunApplicationBrandAndCancellation(t *testing.T) {
 	if os.Getenv("KY_TUI_APPLICATION_TEST") == "1" {
 		_, engine, _, _ := newFixtureModel(t)
+		engine.TerminalStatus = true
+		engine.Prompt = func(context.Context, string) (string, error) { return "", errors.New("fixture composition failure") }
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
+		work := time.AfterFunc(300*time.Millisecond, func() {
+			_, _ = engine.Execute(harness.Command{Caller: "fixture", ID: "fast", Target: engine.Target, Kind: "message", Text: "not sent to a provider"})
+		})
+		defer work.Stop()
 		timer := time.AfterFunc(2*time.Second, cancel)
 		defer timer.Stop()
 		err := RunApplication(ctx, engine, "Example App")
@@ -52,6 +60,22 @@ func TestRunApplicationBrandAndCancellation(t *testing.T) {
 	waitForScreen(t, ft, "Message Example App…", 5*time.Second)
 	if err := cmd.Wait(); err != nil {
 		t.Fatalf("foreground application failed to exit on cancellation: %v\n%s", err, ft.screen())
+	}
+	deadline := time.Now().Add(time.Second)
+	for !strings.Contains(ft.output(), "\x1b]7501;state=clear\x1b\\") && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	raw := ft.output()
+	reports := regexp.MustCompile("\x1b\\]7501;state=([a-z]+)(?::app=ky:title=[A-Za-z0-9+/=]*)?\x1b\\\\").FindAllStringSubmatch(raw, -1)
+	var states []string
+	for _, report := range reports {
+		states = append(states, report[1])
+	}
+	if strings.Count(raw, "\x1b]7501;") != len(reports) || strings.Join(states, ",") != "idle,working,error,clear" {
+		t.Fatalf("missing, reordered or interleaved OSC reports: %q in %q", states, raw)
+	}
+	if !strings.Contains(raw, ":app=ky:title=RXhhbXBsZSBBcHA=\x1b\\") {
+		t.Fatal("branded status title missing or not encoded")
 	}
 }
 
@@ -568,6 +592,9 @@ func TestExecutableTerminalIO(t *testing.T) {
 
 		// The framework issues each color query exactly once.
 		out := ft.output()
+		if !strings.Contains(out, "\x1b]7501;state=idle:app=ky:") {
+			t.Fatal("foreground executable did not report OSC status by default")
+		}
 		if got := strings.Count(out, "]10;?"); got != 1 {
 			t.Fatalf("OSC 10 queries = %d, want 1", got)
 		}

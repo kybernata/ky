@@ -92,6 +92,7 @@ func TestCompactionTerminalReportClearsOnNextMessage(t *testing.T) {
 	defer server.Close()
 	s, e := open(t, t.TempDir(), harness.Provider{BaseURL: server.URL, Client: server.Client, Model: "fixture"})
 	seedContext(t, s, e, 3)
+	e.StartProgramStatus()
 	compact(t, e)
 	// With no configured window nothing else would ever retire the report, so
 	// it must clear when the next deliberate message supersedes it.
@@ -101,6 +102,9 @@ func TestCompactionTerminalReportClearsOnNextMessage(t *testing.T) {
 	}
 	if got := e.State().Compaction.Status; got != "idle" {
 		t.Fatalf("terminal report survived the next message: %q", got)
+	}
+	if got, want := e.StopProgramStatus(), []string{"idle", "working", "idle", "working", "idle", "clear"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("maintenance/work statuses = %v, want %v", got, want)
 	}
 }
 
@@ -119,6 +123,7 @@ func TestCompactionFailedReportClearsOnNextMessage(t *testing.T) {
 	defer server.Close()
 	s, e := open(t, t.TempDir(), harness.Provider{BaseURL: server.URL, Client: server.Client, Model: "fixture"})
 	seedContext(t, s, e, 3)
+	e.StartProgramStatus()
 	if err := e.Compact(); err != nil {
 		t.Fatal(err)
 	}
@@ -147,6 +152,9 @@ func TestCompactionFailedReportClearsOnNextMessage(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("failed maintenance left no compaction_error record")
+	}
+	if got, want := e.StopProgramStatus(), []string{"idle", "working", "error", "working", "idle", "clear"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("failed maintenance statuses = %v, want %v", got, want)
 	}
 }
 
@@ -711,6 +719,7 @@ func TestAutomaticCompactionAcrossToolBatchesFreezesRunPrompt(t *testing.T) {
 	if err := e.ConfigureCompaction(harness.CompactionOptions{Window: toolBudget() + 21000 - 6211, KeepRecent: 1000, SummaryOutput: 500}); err != nil {
 		t.Fatal(err)
 	}
+	e.StartProgramStatus()
 	sendContext(t, e, "Inspect the file through six complete paired batches; preserve this initial goal.")
 	if summaries.Load() < 2 {
 		t.Fatalf("automatic summaries=%d, want repeated compaction", summaries.Load())
@@ -728,6 +737,9 @@ func TestAutomaticCompactionAcrossToolBatchesFreezesRunPrompt(t *testing.T) {
 	}
 	if promptCount != 2 {
 		t.Fatalf("prompt snapshots=%d, want one per run", promptCount)
+	}
+	if got, want := e.StopProgramStatus(), []string{"idle", "working", "idle", "working", "idle", "clear"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("automatic compaction split work intervals: %v, want %v", got, want)
 	}
 }
 
@@ -831,6 +843,7 @@ func TestCompactionMaintenanceQueuesWithoutRunBarrierAndCancels(t *testing.T) {
 	defer server.Close()
 	s, e := open(t, t.TempDir(), harness.Provider{BaseURL: server.URL, Client: server.Client, Model: "synthetic"})
 	seedContext(t, s, e, 3)
+	e.StartProgramStatus()
 	if err := e.Compact(); err != nil {
 		t.Fatal(err)
 	}
@@ -860,6 +873,9 @@ func TestCompactionMaintenanceQueuesWithoutRunBarrierAndCancels(t *testing.T) {
 		t.Fatal("canceled compaction started queued work")
 	}
 	until(t, "maintenance hold", func() bool { return e.State().HoldReason == "compaction_canceled" })
+	if got, want := e.ProgramStatuses(), []string{"idle", "working", "idle"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("canceled maintenance statuses = %v, want %v", got, want)
+	}
 	sendContext(t, e, "deliberate-wake")
 	if summaries.Load() != 1 || work.Load() != 1 {
 		t.Fatal("unexpected inference or replay")

@@ -54,8 +54,14 @@ type State struct {
 
 // Engine serializes complete-message delivery and owns local tool execution.
 type Engine struct {
-	mu                sync.Mutex
-	integrations      []application.IntegrationStatus
+	mu            sync.Mutex
+	integrations  []application.IntegrationStatus
+	programStatus bool
+	programStates []string
+	programLast   string
+	// TerminalStatus enables the foreground terminal renderer's OSC 7501 reports.
+	// Headless and redirected output never attach a renderer feed.
+	TerminalStatus    bool
 	Store             *Store
 	Provider          Provider
 	Session           Session
@@ -282,6 +288,7 @@ func (e *Engine) startLocked(work bool) {
 	e.started = true
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancel, e.busy = cancel, true
+	e.programStatusLocked("working")
 	if work {
 		e.active, e.run = true, ID()
 	}
@@ -295,11 +302,15 @@ func (e *Engine) work(ctx context.Context, done chan struct{}) {
 		e.mu.Lock()
 		if e.closed || ctx.Err() != nil || (!e.active && !e.compactPending && (len(e.queue) == 0 || e.hold != "")) {
 			e.active, e.busy, e.run = false, false, ""
+			if e.programLast == "working" {
+				e.programStatusLocked("idle")
+			}
 			e.mu.Unlock()
 			return
 		}
 		if !e.active && e.compactPending {
 			e.compactPending = false
+			e.programStatusLocked("working")
 			// A switch admitted while maintenance waited applies first, so the
 			// summary prices and answers under the pair that serves the next run.
 			if err := e.applyPendingSwitchLocked(""); err != nil {
@@ -334,6 +345,7 @@ func (e *Engine) work(ctx context.Context, done chan struct{}) {
 		}
 		if !e.active {
 			e.active, e.run = true, ID()
+			e.programStatusLocked("working")
 		}
 		e.partial, e.lastErr, e.phase = "", "", PhasePreparing
 		// The pair and its budgets are captured once per run, under the lock: a
@@ -391,6 +403,11 @@ func (e *Engine) work(ctx context.Context, done chan struct{}) {
 		}
 		// Do not immediately start queued work after a failed/interrupted turn.
 		// It stays admitted and inspectable; a new deliberate message wakes it.
+		settled := "idle"
+		if captureErr != nil || e.lastErr != "" && !errors.Is(err, context.Canceled) {
+			settled = "error"
+		}
+		e.programStatusLocked(settled)
 		if err != nil || captureErr != nil {
 			e.active, e.busy, e.run = false, false, ""
 			e.hold = "previous_run_failed_or_interrupted"
@@ -403,6 +420,7 @@ func (e *Engine) work(ctx context.Context, done chan struct{}) {
 		e.active, e.run = false, ""
 		if len(e.queue) > 0 && !e.compactPending {
 			e.active, e.run = true, ID()
+			e.programStatusLocked("working")
 		}
 		// Going idle clears busy under the same lock that clears active. A
 		// caller that sees an idle state must not have its switch or

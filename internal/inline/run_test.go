@@ -85,6 +85,7 @@ func TestStatusIsLocalAndLiteralEscapePreservesOtherInput(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = e.Close() }()
+			e.TerminalStatus = true
 			e.ReportIntegration("herdr", application.IntegrationStatus{Attached: true, Resume: "omitted", ReasonCode: "not_on_path"})
 			var out bytes.Buffer
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -94,6 +95,9 @@ func TestStatusIsLocalAndLiteralEscapePreservesOtherInput(t *testing.T) {
 			}
 			if !strings.Contains(out.String(), "herdr · attached: true · resume: omitted · last report: unknown · not_on_path") {
 				t.Fatalf("missing local status: %s", &out)
+			}
+			if strings.Contains(out.String(), "7501;") {
+				t.Fatal("OSC status leaked into redirected output")
 			}
 			history, err := store.History(session.ID)
 			if err != nil {
@@ -400,6 +404,7 @@ func TestInlineActivityFitsTerminalWidth(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = stream.Close(); _ = e.Close() }()
+			e.TerminalStatus = true
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			done := make(chan error, 1)
@@ -418,7 +423,16 @@ func TestInlineActivityFitsTerminalWidth(t *testing.T) {
 				t.Fatal("inline run did not finish")
 			}
 			await(t, func() bool { return strings.Contains(out.text(), "Run settled") })
+			await(t, func() bool { return strings.Contains(out.text(), "\x1b]7501;state=clear\x1b\\") })
 			text := out.text()
+			reports := regexp.MustCompile("\x1b\\]7501;state=([a-z]+)(?::[^\x1b]*)?\x1b\\\\").FindAllStringSubmatch(text, -1)
+			var states []string
+			for _, report := range reports {
+				states = append(states, report[1])
+			}
+			if want := []string{"idle", "working", "idle", "clear"}; !reflect.DeepEqual(states, want) {
+				t.Fatalf("inline terminal reports = %v, want %v", states, want)
+			}
 			for _, match := range frames.FindAllStringSubmatch(text, -1) {
 				if width := runewidth.StringWidth(match[1]); width >= int(columns) {
 					t.Errorf("activity %q occupies %d columns in a %d-column terminal", match[1], width, columns)
