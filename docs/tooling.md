@@ -5,6 +5,7 @@
 - `make fmt`: format Go source.
 - `make check`: formatting, shellcheck, explicit golangci lint set, unit/contract tests and cgo-free build.
 - `make race`: Go race detector; sets `CGO_ENABLED=1` and needs the compiler from the development shell.
+- `make update-vendor-hash`: rewrite the flake's `vendorHash` after `go.mod` or `go.sum` change (needed for `nix build .#ky`).
 - `make hooks`: install pre-commit and conventional commit-message hooks locally.
 - `make changelog`: derive an ignored candidate changelog at `.amp/dist/CHANGELOG.md` using git-cliff; no release is published.
 - `make cross-compile`: build `ky` and `kyl` for linux/amd64 and darwin/arm64 into `.amp/dist` (override with `DIST=`), running the `kyl` dependency guard for each target.

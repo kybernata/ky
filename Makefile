@@ -14,9 +14,9 @@ DATE    := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.date=$(DATE)
 
 # Every shell script the repo ships.
-SHELLCHECK_FILES := .envrc .agents/setup contrib/check-gofumpt contrib/check-commit-msg
+SHELLCHECK_FILES := .envrc .agents/setup contrib/check-gofumpt contrib/check-commit-msg contrib/update-vendor-hash
 
-.PHONY: check fmt fmt-check lint test race build check-lite-deps cross-compile hooks changelog release-notes
+.PHONY: check fmt fmt-check lint test race build check-lite-deps cross-compile hooks changelog release-notes update-vendor-hash
 
 check: lint test build
 
@@ -61,6 +61,10 @@ check-lite-deps:
 	if printf '%s\n' "$$deps" | grep -E '^(charm\.land/|github\.com/charmbracelet/|github\.com/kybernata/ky/internal/tui$$)'; then \
 	  echo 'kyl unexpectedly depends on the full terminal interface' >&2; exit 1; \
 	fi
+
+# Refresh the flake's vendorHash after go.mod or go.sum change.
+update-vendor-hash:
+	contrib/update-vendor-hash
 
 hooks:
 	pre-commit install --hook-type pre-commit --hook-type commit-msg
