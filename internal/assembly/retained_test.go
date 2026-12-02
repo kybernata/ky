@@ -3,7 +3,9 @@ package assembly
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -116,5 +118,107 @@ func TestRetainedHistoryReadsCurrentOpenWALStore(t *testing.T) {
 	}
 	if states := owner.StopProgramStatus(); len(states) != 2 || states[0] != "idle" || states[1] != "clear" || owner.State().Active {
 		t.Fatalf("retained read changed the live owner's status: %v", states)
+	}
+}
+
+func TestRetainedSummariesQualifySelectedHistory(t *testing.T) {
+	dir := t.TempDir()
+	db, err := sql.Open("sqlite", filepath.Join(dir, "history.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	// Keep committed records in WAL and use an old store without optional tables.
+	_, err = db.Exec(`PRAGMA journal_mode=WAL;
+CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT);
+INSERT INTO metadata VALUES('store_id','selected-store');
+CREATE TABLE sessions(id TEXT PRIMARY KEY,directory TEXT,model TEXT,created TEXT);
+INSERT INTO sessions VALUES('selected','/selected','model','2026-11-01T12:00:00Z'),
+('empty','/selected','model','2026-11-03T12:00:00Z'),
+('moved','/elsewhere','model','2026-11-01T12:00:00Z'),
+('bad','/selected','model','2026-11-01T12:00:00Z'),
+('outside','/elsewhere','model','2026-11-01T12:00:00Z');
+CREATE TABLE records(sequence INTEGER PRIMARY KEY,session TEXT,run TEXT,kind TEXT,data BLOB);
+INSERT INTO records VALUES(0,'bad','','future_kind',CAST('{}' AS BLOB)),
+(3,'outside','','message',CAST('not-json' AS BLOB)),
+(5,'moved','','message',CAST('not-json' AS BLOB));`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records := []harness.Record{
+		{Sequence: 2, RunID: "one", Kind: "message", Data: json.RawMessage(`{ "role": "user", "content": "A<&\u2028" }`)},
+		{Sequence: 7, RunID: "one", Kind: "run", Data: json.RawMessage(`{"ended":"2026-11-02T13:00:00+01:00"}`)},
+		{Sequence: 11, Kind: "run", Data: json.RawMessage(`{"ended":"bad-time"}`)},
+		{Sequence: 13, Kind: "run", Data: json.RawMessage(`{"ended":"2026-11-03T12:00:00.123456789Z"}`)},
+		{Sequence: 19, Kind: "future_kind", Data: json.RawMessage(`{"ended":"2030-01-01T00:00:00Z","unknown":true}`)},
+	}
+	for _, r := range records {
+		if _, err := db.Exec("INSERT INTO records VALUES(?,?,?,?,?)", r.Sequence, "selected", r.RunID, r.Kind, []byte(r.Data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	inventory, err := harness.ReadRetained(context.Background(), dir, "")
+	if err != nil || inventory.SummaryProtocol != harness.RetainedSummaryProtocol {
+		t.Fatalf("missing summary capability: %+v %v", inventory, err)
+	}
+	request := harness.RetainedSummaryRequest{Store: "selected-store", Conversations: []harness.RetainedSummaryTarget{
+		{ID: "selected", Directory: "/selected"},
+		{ID: "empty", Directory: "/selected"},
+		{ID: "moved", Directory: "/selected"},
+		{ID: "missing", Directory: "/selected"},
+		{ID: "bad", Directory: "/selected"},
+	}}
+	run := func(request harness.RetainedSummaryRequest) (harness.RetainedSnapshot, error) {
+		t.Helper()
+		input, err := json.Marshal(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out, stderr bytes.Buffer
+		err = retainedHistory(context.Background(), []string{"--store", dir, "--summaries"}, bytes.NewReader(input), &out, &stderr)
+		var v harness.RetainedSnapshot
+		if err == nil {
+			err = json.Unmarshal(out.Bytes(), &v)
+		}
+		return v, err
+	}
+	v, err := run(request)
+	if err != nil || v.Protocol != harness.RetainedSummaryProtocol || v.Store != request.Store || len(v.Summaries) != 5 || len(v.Records) != 0 || len(v.Conversations) != 0 {
+		t.Fatalf("invalid batch: %+v %v", v, err)
+	}
+	b, err := json.Marshal(records)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(b)
+	first := v.Summaries[0]
+	if first.Error != "" || first.Revision != hex.EncodeToString(digest[:]) || first.RunEnded != "2026-11-03T12:00:00.123456789Z" || first.Conversation.ID != "selected" || first.Conversation.Directory != "/selected" {
+		t.Fatalf("wrong exact revision or activity: %+v", first)
+	}
+	if empty := v.Summaries[1]; empty.Error != "" || empty.Revision != "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945" || empty.RunEnded != "" {
+		t.Fatalf("empty history was unknown or inherited activity: %+v", empty)
+	}
+	for i, code := range []string{"target_changed", "target_changed", "invalid_history"} {
+		if item := v.Summaries[i+2]; item.Error != code || item.Revision != "" {
+			t.Fatalf("bad target qualified: %+v", item)
+		}
+	}
+	// Equal highest sequence cannot hide changed bytes. This is a replacement
+	// simulation, not a supported native mutation of immutable history.
+	if _, err := db.Exec("UPDATE records SET data=? WHERE sequence=2", []byte(`{"role":"user","content":"replacement"}`)); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := run(request)
+	if err != nil || changed.Summaries[0].Revision == first.Revision {
+		t.Fatal("same-head replacement reused an old digest")
+	}
+	request.Store = "other-store"
+	if _, err := run(request); err == nil {
+		t.Fatal("store replacement accepted")
+	}
+	request.Store = "selected-store"
+	request.Conversations = append(request.Conversations, request.Conversations[0])
+	if _, err := run(request); err == nil {
+		t.Fatal("duplicate targets accepted")
 	}
 }

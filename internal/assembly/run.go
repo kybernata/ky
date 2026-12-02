@@ -60,7 +60,7 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 		return cleanupRuntime(ctx, args[1:], out, stderr)
 	}
 	if len(args) > 0 && args[0] == "retained-history" {
-		return retainedHistory(ctx, args[1:], out, stderr)
+		return retainedHistory(ctx, args[1:], os.Stdin, out, stderr)
 	}
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(stderr)
