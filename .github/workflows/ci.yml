@@ -25,3 +25,25 @@ jobs:
         run: nix develop --command make check
       - name: Race detector
         run: nix develop --command make race
+
+  nix-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: DeterminateSystems/nix-installer-action@e50d5f73bfe71c2dd0aa4218de8f4afa59f8f81d # v16
+      - name: Build the flake package
+        run: nix build .#ky --print-build-logs
+      - name: Both binaries report their version
+        run: |
+          ./result/bin/ky --version
+          ./result/bin/kyl --version
+
+  # Build-only, not executed: there is no native darwin runner, and
+  # cross-compilation means the linux runner is sufficient.
+  cross-compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: DeterminateSystems/nix-installer-action@e50d5f73bfe71c2dd0aa4218de8f4afa59f8f81d # v16
+      - name: Cross-compile release targets
+        run: nix develop --command make cross-compile
