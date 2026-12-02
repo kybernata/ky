@@ -4,9 +4,11 @@
 
 - `make fmt`: format Go source.
 - `make check`: formatting, shellcheck, explicit golangci lint set, unit/contract tests and cgo-free build.
-- `make race`: Go race detector (needs the compiler from the development shell).
+- `make race`: Go race detector; sets `CGO_ENABLED=1` and needs the compiler from the development shell.
 - `make hooks`: install pre-commit and conventional commit-message hooks locally.
-- `make changelog`: derive an ignored candidate changelog using git-cliff; no release is published.
+- `make changelog`: derive an ignored candidate changelog at `.amp/dist/CHANGELOG.md` using git-cliff; no release is published.
+- `make cross-compile`: build `ky` and `kyl` for linux/amd64 and darwin/arm64 into `.amp/dist` (override with `DIST=`), running the `kyl` dependency guard for each target.
+- `make release-notes TAG=vX.Y.Z`: write the release body for that tag to `.amp/dist/RELEASE_NOTES.md`.
 
 CI uses SHA-pinned checkout and Nix installer actions with read-only repository permissions. It runs hooks, checks and race detection. There is no deployment or publishing workflow. Before the first commit, untracked files must be added to Git's index for Nix's Git-source filter to see them (`git add -N .` is sufficient during development). The first upstream CI run still requires an authorized push.
 
