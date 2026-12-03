@@ -14,7 +14,7 @@ DATE    := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS := -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.date=$(DATE)
 
 # Every shell script the repo ships.
-SHELLCHECK_FILES := .envrc .agents/setup contrib/check-gofumpt contrib/check-commit-msg contrib/update-vendor-hash
+SHELLCHECK_FILES := .envrc .agents/setup contrib/check-gofumpt contrib/check-commit-msg contrib/update-vendor-hash contrib/lib/binary-flake.sh
 
 .PHONY: check fmt fmt-check lint test race build check-lite-deps cross-compile hooks changelog release-notes update-vendor-hash
 
