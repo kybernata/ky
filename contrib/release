@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# contrib/release — cut a release. Runs the local twin of the CI gate,
+# writes the git-cliff release notes into the annotated tag message, and
+# pushes. The tag push starts .github/workflows/release.yml, which re-runs
+# the gate, cross-compiles, writes the checksums, and creates the GitHub
+# release with the four binaries, ky-install.sh, SHA256SUMS and CHANGELOG.md.
+#
+# The notes travel in the tag as well as the release body. They are never in
+# a committed CHANGELOG.md: nothing in the repo can disagree with the tag it
+# was built from. The tag sits on an ordinary commit; this script creates no
+# commit of its own.
+#
+# A release from main then runs contrib/promote-stable. It waits until the
+# workflow has published the release binaries, then writes a generated flake
+# that installs them, tags it `bin-vX.Y.Z`, and moves the `stable` branch to
+# it, so a nix install of the release or of stable downloads the release
+# binaries (ky and kyl) and compiles nothing.
+set -Eeuo pipefail
+
+DIR=$(cd "$(dirname "${0}")" && pwd)
+PROJECT_ROOT=$(cd "$DIR/.." && pwd)
+cd "$PROJECT_ROOT"
+
+# Project-specific values. DIST must match the Makefile's default.
+REPO_URL=https://github.com/kybernata/ky
+DIST=${DIST:-.amp/dist}
+
+usage() {
+	echo "Usage: contrib/release --major | --minor | --patch | vX.Y.Z"
+	echo
+	echo "The first release must use the explicit form (contrib/release v0.0.0):"
+	echo "--major, --minor and --patch bump the latest release tag, and refuse"
+	echo "to run when there is none. The explicit form must match"
+	echo "^v[0-9]+\\.[0-9]+\\.[0-9]+\$."
+	echo
+	echo "Runs make check, generates the release notes with git-cliff,"
+	echo "tags the current commit with the notes as the annotated tag"
+	echo "message, and pushes the branch and the tag (the release workflow"
+	echo "publishes the release from the tag push). A release from main then"
+	echo "waits for the release binaries, tags their nix flake bin-vX.Y.Z,"
+	echo "and moves the stable branch to it."
+	exit "${1:-1}"
+}
+
+# --- Parse arguments ---
+
+BUMP=""
+EXPLICIT_TAG=""
+case "${1:-}" in
+-h | --help)
+	usage 0
+	;;
+--major | --minor | --patch) BUMP="${1#--}" ;;
+v[0-9]*)
+	# Must match cliff.toml's tag_pattern (the regex below) and be seen by
+	# the Makefile's --match/--exclude pair, or the tag would be invisible
+	# to the changelog and the version stamp.
+	[[ "$1" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || usage
+	EXPLICIT_TAG="$1"
+	;;
+*) usage ;;
+esac
+(($# == 1)) || usage
+
+# --- Preconditions ---
+
+for tool in git git-cliff go make gofumpt golangci-lint shellcheck pre-commit curl nix; do
+	command -v "$tool" >/dev/null || {
+		echo "error: '$tool' not found on PATH (are you in the dev shell? 'direnv allow' / 'nix develop')" >&2
+		exit 1
+	}
+done
+
+# Refuse to release from a dirty tree: the tag must name exactly the
+# tree that passed the gate below. Untracked files are ignored.
+if ! git diff --quiet || ! git diff --cached --quiet; then
+	echo "error: working tree has uncommitted changes; commit or stash them first." >&2
+	git status --short
+	exit 1
+fi
+
+BRANCH=$(git rev-parse --abbrev-ref HEAD)
+if [[ "$BRANCH" != "main" ]]; then
+	echo "warning: releasing from branch '$BRANCH', not 'main'" >&2
+fi
+
+# --- Compute the new tag from the latest release tag ---
+
+# Empty when no release tag exists yet: a real v0.0.0 is a valid tag, so
+# it cannot double as the "no tags" sentinel. The --match/--exclude pair is
+# the Makefile's VERSION pair, verbatim; keep the two in step. It sees no
+# bin-vX.Y.Z tag and no rc tag.
+CURRENT=$(git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude 'v*[!0-9.]*' --abbrev=0 2>/dev/null || echo "")
+if [[ -n "$EXPLICIT_TAG" ]]; then
+	TAG="$EXPLICIT_TAG"
+else
+	[[ -n "$CURRENT" ]] || {
+		echo "error: no release tag exists yet; cut the first one explicitly: contrib/release v0.0.0" >&2
+		exit 1
+	}
+	IFS=. read -r MAJOR MINOR PATCH <<<"${CURRENT#v}"
+	: "${MAJOR:=0}" "${MINOR:=0}" "${PATCH:=0}"
+	case "$BUMP" in
+	major) TAG="v$((MAJOR + 1)).0.0" ;;
+	minor) TAG="v${MAJOR}.$((MINOR + 1)).0" ;;
+	patch) TAG="v${MAJOR}.${MINOR}.$((PATCH + 1))" ;;
+	esac
+fi
+
+if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+	echo "error: tag $TAG already exists" >&2
+	exit 1
+fi
+
+if [[ -n "$CURRENT" ]] && [[ "$(git rev-list "$CURRENT"..HEAD --count)" -eq 0 ]]; then
+	echo "error: no commits since $CURRENT; nothing to release." >&2
+	exit 1
+fi
+
+echo "Releasing ${CURRENT:-(no previous tag)} -> ${TAG} on branch ${BRANCH}"
+
+# --- Gate: the local twin of what CI verifies on the tag push ---
+
+make check
+
+# --- Generate the release notes (they become the tag message) ---
+
+echo "Generating release notes for ${TAG}..."
+make release-notes TAG="$TAG" DIST="$DIST"
+# Whitespace-only notes pass a size test but make a blank tag message and
+# so a blank release body; refuse them too.
+if ! grep -q '[^[:space:]]' "$DIST/RELEASE_NOTES.md"; then
+	echo "error: $DIST/RELEASE_NOTES.md is empty; git-cliff produced no notes." >&2
+	exit 1
+fi
+
+# --- Tag and push ---
+#
+# --cleanup=whitespace is load-bearing: the default (strip) deletes every
+# line that starts with '#', and git-cliff notes start with '## [x.y.z]'.
+git tag -a --cleanup=whitespace -F "$DIST/RELEASE_NOTES.md" "$TAG"
+
+# Branch first, then the tag: the branch push runs the normal CI
+# workflow for any unpushed commits, and the tag push starts the release
+# workflow on a commit the remote already has.
+#
+# We use --no-follow-tags to ensure the only tag pushed is the tag we just
+# created.
+echo "Pushing ${BRANCH}, then ${TAG}..."
+git push --no-follow-tags origin "$BRANCH"
+git push --no-follow-tags origin "$TAG"
+
+cat <<EOF
+
+Pushed ${TAG}. The release workflow will re-run the gate, cross-compile,
+write the checksums, and create the GitHub release (ky and kyl for each
+platform, ky-install.sh, SHA256SUMS and CHANGELOG.md) with the generated
+notes as its body.
+
+Watch the workflow:
+  ${REPO_URL}/actions
+Once released:
+  ${REPO_URL}/releases/tag/${TAG}
+EOF
+
+# --- Point stable at the release binaries ---
+#
+# Last, because the binaries exist only once CI has published the release.
+# Only a release from main moves stable, so a release from a maintenance
+# branch cannot pull it onto a side line.
+if [[ "$BRANCH" == "main" ]]; then
+	echo
+	contrib/promote-stable --wait 1800 "$TAG"
+else
+	echo "note: released from '${BRANCH}', not main, so stable was not moved" >&2
+fi
