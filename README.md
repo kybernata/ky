@@ -24,7 +24,7 @@ Or with the installer, which verifies both binaries against the release's `SHA25
 curl -fsSL https://github.com/kybernata/ky/releases/latest/download/ky-install.sh | sh
 ```
 
-On any other platform, build from source: the Develop section below, or Go 1.26 or newer with `go build -o . ./cmd/ky ./cmd/kyl` (without `-o`, Go discards the output of a multi-package build). [Tooling](docs/tooling.md#releases) describes how releases are made.
+On any other platform, build from source: the Develop section below, or Go 1.26 or newer with `go build -o .amp/bin/ ./cmd/ky ./cmd/kyl` (without `-o`, Go discards the output of a multi-package build; `.amp/` is ignored). [Tooling](docs/tooling.md#releases) describes how releases are made.
 
 ## Develop
 
@@ -444,7 +444,7 @@ Local fixture tests cover actual file tools, stream assembly, both message timin
 
 A separate disposable trial on the same model exercised two automatic compactions, manual compaction, exact omitted-detail retrieval and inference-free reopen. Follow-up samples with the default 2,048 summary-output allowance completed two automatic summaries and one manual summary; this does not guarantee adequacy or summary quality for every workload. Changed current instructions were delivered correctly, but the model sometimes repeated an old answer prefix with both compacted and full history (one of three replies in each condition), while retaining the tested facts. Historical reasoning fields remain preserved; a small omission probe does not establish a cause or justify stripping provider-required reasoning. One summary weakened peer-attribution wording. Current prompt delivery and retained provenance are not guarantees of model adherence or accurate summary prose.
 
-Release binaries are cgo-disabled builds for linux-amd64 and darwin-arm64, cross-compiled on a Linux runner. The linux-amd64 binaries are static; the darwin-arm64 binaries are not, and link only the system libSystem. Linux linkage is inspected during local verification. Only linux-amd64 has been runtime-tested, locally; the darwin-arm64 binaries are built but never executed, and macOS runtime testing is still pending. Glibc and musl distribution smoke tests are also still pending, so portability across Linux distributions is expected from the static linux build but not yet verified.
+Release binaries are cgo-disabled builds for linux-amd64 and darwin-arm64, cross-compiled on a Linux runner. The linux-amd64 binaries are static; the darwin-arm64 binaries are not: they link only macOS system libraries and frameworks (libSystem, libresolv, CoreFoundation, Security). Linux linkage is inspected during local verification. Only linux-amd64 has been runtime-tested, locally; the darwin-arm64 binaries are built but never executed, and macOS runtime testing is still pending. Glibc and musl distribution smoke tests are also still pending, so portability across Linux distributions is expected from the static linux build but not yet verified.
 
 ## License
 

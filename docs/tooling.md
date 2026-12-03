@@ -47,7 +47,7 @@ The script downloads `SHA256SUMS` and all four binaries from `https://github.com
 - the tag `bin-vX.Y.Z`, always, on the generated commit; and
 - the branch `stable`, as a child of its previous tip, so it is always a fast-forward and the script never forces.
 
-The forge is taken from the origin URL: `github.com` is GitHub, and a `gitlab.*` host is GitLab. Any other host (for example an ssh alias) stops the script, unless `KY_FORGE=github|gitlab` is set, with `KY_FORGE_HOST` and `KY_REPO_PATH` to replace an aliased host or path. It refuses a tag that is not on `origin/main`, a tag not newer than the version `stable` names, and a `bin-` tag that already exists. `--tag-only` writes only the `bin-` tag (and reuses `stable`'s tip when that already installs the release). CI never pushes `stable` or `bin-v*`.
+The forge is taken from the origin URL: `github.com` is GitHub, and a `gitlab.*`, `*.gitlab.*` or `gitlab-*` host is GitLab. Any other host (for example an ssh alias) stops the script, unless `KY_FORGE=github|gitlab` is set, with `KY_FORGE_HOST` and `KY_REPO_PATH` to replace an aliased host or path. It refuses a tag that is not on `origin/main`, a tag not newer than the version `stable` names, and a `bin-` tag that already exists. `--tag-only` writes only the `bin-` tag (and reuses `stable`'s tip when that already installs the release). CI never pushes `stable` or `bin-v*`.
 
 Packages are `packages.<system>.{default,ky,kyl}` for `x86_64-linux` and `aarch64-darwin`, one derivation under three names (so one store path; `kyl` has its own `meta.mainProgram`), and `overlays.default`. Other systems get no package from this flake and must build from source.
 
