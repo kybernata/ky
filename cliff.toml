@@ -1,6 +1,7 @@
 # Adapted from Toolsmith; attribution: docs/tooling.md.
 # Conventional commits going forward; preserve earlier entries under Other.
-# Use the v[0-9]* release namespace for future build-version selection too.
+# Use the vX.Y.Z release namespace (anchored, so bin-v* tags never match) for
+# build-version selection too.
 
 [changelog]
 header = "# Changelog\n\nAll notable changes to this project are documented here.\n\n"
@@ -41,7 +42,7 @@ commit_parsers = [
   { message = ".*", group = "Other" },
 ]
 filter_commits = false
-tag_pattern = "v[0-9]*"
+tag_pattern = "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
 ignore_tags = ""
 topo_order = false
 sort_commits = "oldest"

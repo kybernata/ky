@@ -1,8 +1,30 @@
 # ky
 
-A small standalone foreground coding harness. Early local PoC; not a release or a complete Kybernata integration.
+A small standalone foreground coding harness. Early local PoC: pre-1.0 releases are available, but this is not a complete Kybernata integration.
 
 Selected defaults: Go, streaming OpenAI-compatible Chat Completions, explicit API-key configuration, trusted local tools without routine approvals, saved conversations, and intentional resume. No daemon starts, no extra PTY is allocated, and no account/provider fallback is selected for you. Works in the terminal you launch it from; no Herdr/tmux-specific code is required for ordinary local use.
+
+## Install
+
+Released binaries (`ky` and `kyl`) are built for Linux amd64 and macOS arm64. With Nix:
+
+```sh
+nix profile install github:kybernata/ky/stable
+```
+
+`stable` names the latest release. To pin a release, use its `bin-` tag:
+
+```sh
+nix profile install github:kybernata/ky/bin-vX.Y.Z
+```
+
+Or with the installer, which verifies both binaries against the release's `SHA256SUMS` and installs them to `~/.local/bin` (set `KY_INSTALL_DIR` to change it, and `KY_VERSION=vX.Y.Z` to pin a release):
+
+```sh
+curl -fsSL https://github.com/kybernata/ky/releases/latest/download/ky-install.sh | sh
+```
+
+On any other platform, build from source: the Develop section below, or Go 1.26 or newer with `go build -o .amp/bin/ ./cmd/ky ./cmd/kyl` (without `-o`, Go discards the output of a multi-package build; `.amp/` is ignored). [Tooling](docs/tooling.md#releases) describes how releases are made.
 
 ## Develop
 
@@ -15,7 +37,7 @@ make check
 make race
 ```
 
-`.envrc` offers the same shell through direnv. [Tooling](docs/tooling.md) documents pins, hooks, CI and attribution. `make build` produces `.amp/bin/ky` (the unchanged full TUI) and `.amp/bin/kyl` (inline/headless, without Bubble Tea or other Charm packages). Go 1.26 or newer can also build `./cmd/ky` or `./cmd/kyl` directly; Nix is development convenience, not a runtime dependency. The build checks the lightweight command's dependency graph so it cannot silently acquire the full interface.
+`.envrc` offers the same shell through direnv. [Tooling](docs/tooling.md) documents pins, hooks, CI and attribution. `make build` produces `.amp/bin/ky` (the unchanged full TUI) and `.amp/bin/kyl` (inline/headless, without Bubble Tea or other Charm packages). `ky version` and `kyl version` (or `--version`, as the only argument) print one line, `<name> <version> (commit <commit> <date>)`, without opening history, configuration or a terminal; extra arguments are an error. A plain `make build` stamps `dev` unless HEAD is described by a `vX.Y.Z` tag. Go 1.26 or newer can also build `./cmd/ky` or `./cmd/kyl` directly; Nix is development convenience, not a runtime dependency. The build checks the lightweight command's dependency graph so it cannot silently acquire the full interface.
 
 ### Shared application and public services
 
@@ -422,7 +444,7 @@ Local fixture tests cover actual file tools, stream assembly, both message timin
 
 A separate disposable trial on the same model exercised two automatic compactions, manual compaction, exact omitted-detail retrieval and inference-free reopen. Follow-up samples with the default 2,048 summary-output allowance completed two automatic summaries and one manual summary; this does not guarantee adequacy or summary quality for every workload. Changed current instructions were delivered correctly, but the model sometimes repeated an old answer prefix with both compacted and full history (one of three replies in each condition), while retaining the tested facts. Historical reasoning fields remain preserved; a small omission probe does not establish a cause or justify stripping provider-required reasoning. One summary weakened peer-attribution wording. Current prompt delivery and retained provenance are not guarantees of model adherence or accurate summary prose.
 
-The build disables cgo. Linux linkage is inspected during local verification; glibc/musl distribution smoke tests and macOS runtime testing are still required before portable releases are claimed.
+Release binaries are cgo-disabled builds for linux-amd64 and darwin-arm64, cross-compiled on a Linux runner. The linux-amd64 binaries are static; the darwin-arm64 binaries are not: they link only macOS system libraries and frameworks (libSystem, libresolv, CoreFoundation, Security). Linux linkage is inspected during local verification. Only linux-amd64 has been runtime-tested, locally; the darwin-arm64 binaries are built but never executed, and macOS runtime testing is still pending. Glibc and musl distribution smoke tests are also still pending, so portability across Linux distributions is expected from the static linux build but not yet verified.
 
 ## License
 

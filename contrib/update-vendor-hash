@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Recompute the flake's vendorHash after go.mod or go.sum changes.
+#
+# buildGoModule fetches modules in a fixed-output derivation, so its hash must
+# change whenever the module graph changes. This script writes a placeholder
+# hash, builds the module derivation (.#$PACKAGE.goModules), reads the hash nix
+# reports, and writes that hash back. `make update-vendor-hash` runs it.
+#
+# The placeholder matters: nix skips a fixed-output fetch when the store
+# already holds a path with the expected hash, so building with the current
+# hash cannot prove that hash is still right.
+#
+# Usage: contrib/update-vendor-hash
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+# Project names live here: the flake file and the package whose goModules are built.
+FLAKE=flake.nix
+PACKAGE=ky
+FAKE='sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+LINE_RE='^( *)vendorHash = "[^"]*";$'
+
+if [ $# -ne 0 ]; then
+  echo "usage: $0" >&2
+  exit 2
+fi
+
+count=$(grep -cE "$LINE_RE" "$FLAKE" || true)
+if [ "$count" != 1 ]; then
+  echo "$FLAKE: expected exactly one 'vendorHash = \"...\";' line, found $count" >&2
+  exit 1
+fi
+current=$(grep -E "$LINE_RE" "$FLAKE" | sed -E 's/.*"([^"]*)".*/\1/')
+
+set_hash() {
+  sed -i -E "s|$LINE_RE|\1vendorHash = \"$1\";|" "$FLAKE"
+}
+
+backup=$(mktemp)
+cp "$FLAKE" "$backup"
+finished=0
+# One EXIT trap restores the flake unless the update finished. A signal only
+# exits, so the restore runs exactly once.
+cleanup() {
+  if [ "$finished" != 1 ]; then cp "$backup" "$FLAKE"; fi
+  rm -f "$backup"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+set_hash "$FAKE"
+log=$(nix build --no-link .#"$PACKAGE".goModules 2>&1 || true)
+got=$(printf '%s\n' "$log" | sed -nE 's/^ *got: *(sha256-[A-Za-z0-9+/=]+)$/\1/p' | tail -n 1)
+if [ -z "$got" ]; then
+  printf '%s\n' "$log" >&2
+  echo "could not read the module hash from nix build output" >&2
+  false
+fi
+
+set_hash "$got"
+finished=1
+
+if [ "$got" = "$current" ]; then
+  echo "vendorHash unchanged: $got"
+else
+  echo "vendorHash: $current -> $got"
+fi
