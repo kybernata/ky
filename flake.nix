@@ -15,12 +15,12 @@
       # on main or at a release tag instead of this branch.
       assets = {
         x86_64-linux = {
-          ky = { name = "ky-linux-amd64"; hash = "sha256-SFwAucsAug4ikHoCEuDPmwyqIDrAEPMvu5F2qmrxCOM="; };
-          kyl = { name = "kyl-linux-amd64"; hash = "sha256-b8DJrN0QvuWdpfcuiOaw+Y6vZZpzs/ULCDkrY2UVEKo="; };
+          ky = { name = "ky-linux-amd64"; hash = "sha256-V+OCKcPYHMhZ17PgyOUk8uKyu1G19kZKk7EgGFD/m58="; };
+          kyl = { name = "kyl-linux-amd64"; hash = "sha256-14YJ7uzWcd3aqK410GA53qgAP20wWz2EFR2Pak9nsS4="; };
         };
         aarch64-darwin = {
-          ky = { name = "ky-darwin-arm64"; hash = "sha256-ZfTKDw+UaxBdfTmBbIIGQSCKTT+TGq/UEuMUFURVEAk="; };
-          kyl = { name = "kyl-darwin-arm64"; hash = "sha256-lnY++sw8yft6b85lug6iyRCqRtVzvw6LIuZBjngM5jo="; };
+          ky = { name = "ky-darwin-arm64"; hash = "sha256-wDBpFwpP0C3JfMyYghohk/xKkrRTGJfuejEPhHp0XZw="; };
+          kyl = { name = "kyl-darwin-arm64"; hash = "sha256-LdfpQCDWS5Xln4GfH6RBXsef14Daw7M1G4IlEtUADm8="; };
         };
       };
 
@@ -30,7 +30,7 @@
         let
           pkgs = nixpkgs.legacyPackages.${system};
           fetch = asset: pkgs.fetchurl {
-            url = "https://github.com/kybernata/ky/releases/download/unstable-202612032304-d9f5166/${asset.name}";
+            url = "https://github.com/kybernata/ky/releases/download/unstable-202612032309-d9f5166/${asset.name}";
             inherit (asset) hash;
           };
           ky = fetch assets.${system}.ky;
