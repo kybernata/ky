@@ -117,11 +117,25 @@ if [[ -n "$CURRENT" ]] && [[ "$(git rev-list "$CURRENT"..HEAD --count)" -eq 0 ]]
 	exit 1
 fi
 
+# The branch must be a fast-forward of origin's: a release from a branch that
+# is behind or has diverged would fail at the push, after the gate has run.
+if git ls-remote --exit-code --heads origin "refs/heads/${BRANCH}" >/dev/null 2>&1; then
+	git fetch -q --no-tags origin "+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}" || {
+		echo "error: could not fetch origin/${BRANCH}" >&2
+		exit 1
+	}
+	if ! git merge-base --is-ancestor "refs/remotes/origin/${BRANCH}" HEAD; then
+		echo "error: ${BRANCH} is behind or has diverged from origin/${BRANCH}; update it first." >&2
+		exit 1
+	fi
+fi
+
 echo "Releasing ${CURRENT:-(no previous tag)} -> ${TAG} on branch ${BRANCH}"
 
 # --- Gate: the local twin of what CI verifies on the tag push ---
 
 make check
+make race
 
 # --- Generate the release notes (they become the tag message) ---
 
@@ -140,6 +154,18 @@ fi
 # line that starts with '#', and git-cliff notes start with '## [x.y.z]'.
 git tag -a --cleanup=whitespace -F "$DIST/RELEASE_NOTES.md" "$TAG"
 
+# A failed push must not leave the local tag behind, or a rerun would refuse
+# "tag already exists".
+BRANCH_PUSHED=0
+undo_tag() {
+	git tag -d "$TAG" >/dev/null
+	if ((BRANCH_PUSHED)); then
+		echo "error: pushing ${TAG} failed; ${BRANCH} was pushed. Deleted the local tag ${TAG}; fix the cause and rerun." >&2
+	else
+		echo "error: pushing ${BRANCH} failed; nothing was pushed. Deleted the local tag ${TAG}; fix the cause and rerun." >&2
+	fi
+}
+
 # Branch first, then the tag: the branch push runs the normal CI
 # workflow for any unpushed commits, and the tag push starts the release
 # workflow on a commit the remote already has.
@@ -147,8 +173,15 @@ git tag -a --cleanup=whitespace -F "$DIST/RELEASE_NOTES.md" "$TAG"
 # We use --no-follow-tags to ensure the only tag pushed is the tag we just
 # created.
 echo "Pushing ${BRANCH}, then ${TAG}..."
-git push --no-follow-tags origin "$BRANCH"
-git push --no-follow-tags origin "$TAG"
+git push --no-follow-tags origin "$BRANCH" || {
+	undo_tag
+	exit 1
+}
+BRANCH_PUSHED=1
+git push --no-follow-tags origin "$TAG" || {
+	undo_tag
+	exit 1
+}
 
 cat <<EOF
 
