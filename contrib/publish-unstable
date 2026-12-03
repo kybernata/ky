@@ -173,9 +173,14 @@ WORK=$(mktemp -d)
 PKG=""
 CREATED=0
 PUSHED=0
+COMMIT=""
 cleanup() {
-	# A prerelease no branch points at must not outlive a failed run.
-	if ((CREATED && !PUSHED)); then
+	# A prerelease no branch points at must not outlive a failed run, unless
+	# the push landed after all (a lost reply): then the branch names it.
+	if ((CREATED && !PUSHED)) && [[ -n "$COMMIT" ]] &&
+		[[ "$(git ls-remote origin "refs/heads/${BRANCH}" 2>/dev/null | awk '{ print $1 }')" == "$COMMIT" ]]; then
+		echo "warning: ${BRANCH} on origin is already ${COMMIT}; keeping the prerelease ${PKG}" >&2
+	elif ((CREATED && !PUSHED)); then
 		echo "deleting the unpublished prerelease ${PKG}" >&2
 		gh release delete "$PKG" --repo "$REPO_PATH" --cleanup-tag --yes >&2 ||
 			echo "warning: could not delete ${PKG}; delete it by hand" >&2
@@ -218,7 +223,15 @@ else
 	URL_BASE="https://github.com/${REPO_PATH}/releases/download/${PKG}"
 	files=()
 	for f in "${BF_ASSETS[@]}" SHA256SUMS; do files+=("${DIST}/${f}"); done
+	# Never adopt, and so never delete, a release this run did not create.
+	if gh release view "$PKG" --repo "$REPO_PATH" >/dev/null 2>&1; then
+		echo "error: release ${PKG} already exists; rerun in a minute" >&2
+		exit 1
+	fi
 	echo "Creating prerelease ${PKG}..."
+	# Absent just above, so anything create leaves behind (a release with
+	# some assets) is ours: mark it before the call so a partial create is
+	# cleaned up too.
 	CREATED=1
 	gh release create "$PKG" "${files[@]}" --repo "$REPO_PATH" \
 		--prerelease --latest=false --target "$SHA" --title "$PKG" \

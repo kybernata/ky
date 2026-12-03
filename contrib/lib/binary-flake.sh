@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # contrib/lib/binary-flake.sh — shared steps for the generated binary-only
-# flakes: contrib/promote-stable (stable, bin-vX.Y.Z). Source it; it defines
+# flakes: contrib/promote-stable (stable, bin-vX.Y.Z) and
+# contrib/publish-unstable (unstable). Source it; it defines
 # functions and one table and runs nothing.
 #
 # Each function takes its inputs as arguments and writes only inside the
@@ -44,7 +45,7 @@ bf_sri_for() {
 		return 1
 	}
 	echo "Checking ${asset} against SHA256SUMS..." >&2
-	curl -fsSL -o "$dir/${asset}" "${url_base}/${asset}" || {
+	curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors -o "$dir/${asset}" "${url_base}/${asset}" || {
 		echo "error: could not download ${url_base}/${asset}" >&2
 		return 1
 	}
@@ -61,7 +62,7 @@ bf_sri_for() {
 # ready for bf_render.
 bf_asset_hashes() {
 	local url_base=$1 dir=$2 key sri
-	curl -fsSL -o "$dir/SHA256SUMS" "${url_base}/SHA256SUMS" || {
+	curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors -o "$dir/SHA256SUMS" "${url_base}/SHA256SUMS" || {
 		echo "error: could not download ${url_base}/SHA256SUMS" >&2
 		return 1
 	}

@@ -1,6 +1,7 @@
 {
   # Generated from contrib/binary-flake.nix.in on main by
-  # contrib/promote-stable, once per release (stable, bin-vX.Y.Z). Do not edit.
+  # contrib/promote-stable (stable, bin-vX.Y.Z; once per release) and
+  # contrib/publish-unstable (unstable; once per build). Do not edit.
   description = "ky @TAG@, prebuilt binaries";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/@NIXPKGS_REV@";
