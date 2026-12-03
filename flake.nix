@@ -2,25 +2,25 @@
   # Generated from contrib/binary-flake.nix.in on main by
   # contrib/promote-stable (stable, bin-vX.Y.Z; once per release) and
   # contrib/publish-unstable (unstable; once per build). Do not edit.
-  description = "ky unstable v0.0.0-9-gd9f5166, prebuilt binaries";
+  description = "ky unstable v0.0.0-11-g335fb47, prebuilt binaries";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/b7c2ada94fe99c15b0dbcf4d11fd7850b957a436";
 
   outputs = { self, nixpkgs }:
     let
-      version = "0.0.0-9-gd9f5166";
+      version = "0.0.0-11-g335fb47";
 
       # Each release publishes these binaries and no others, so other
       # systems get no package here. To build from source, use the flake
       # on main or at a release tag instead of this branch.
       assets = {
         x86_64-linux = {
-          ky = { name = "ky-linux-amd64"; hash = "sha256-V+OCKcPYHMhZ17PgyOUk8uKyu1G19kZKk7EgGFD/m58="; };
-          kyl = { name = "kyl-linux-amd64"; hash = "sha256-14YJ7uzWcd3aqK410GA53qgAP20wWz2EFR2Pak9nsS4="; };
+          ky = { name = "ky-linux-amd64"; hash = "sha256-2WvCGbm7C39GjN61AnHIWmS8V9++bSrgzmWAl89t/cc="; };
+          kyl = { name = "kyl-linux-amd64"; hash = "sha256-0INhzz0o4n1Xq/qi5la6eykmET8mtAlWh/bZsZVyi8M="; };
         };
         aarch64-darwin = {
-          ky = { name = "ky-darwin-arm64"; hash = "sha256-wDBpFwpP0C3JfMyYghohk/xKkrRTGJfuejEPhHp0XZw="; };
-          kyl = { name = "kyl-darwin-arm64"; hash = "sha256-LdfpQCDWS5Xln4GfH6RBXsef14Daw7M1G4IlEtUADm8="; };
+          ky = { name = "ky-darwin-arm64"; hash = "sha256-0iNz+hLK84/Cwcb1TAq3hbXyY9dJmnTJFiNqqktPep0="; };
+          kyl = { name = "kyl-darwin-arm64"; hash = "sha256-AmhXzGHDOKZ36HcCTG1kEG4iA6EpggxIDD3YYH49pJM="; };
         };
       };
 
@@ -30,7 +30,7 @@
         let
           pkgs = nixpkgs.legacyPackages.${system};
           fetch = asset: pkgs.fetchurl {
-            url = "https://github.com/kybernata/ky/releases/download/unstable-202612032309-d9f5166/${asset.name}";
+            url = "https://github.com/kybernata/ky/releases/download/unstable-202612032350-335fb47/${asset.name}";
             inherit (asset) hash;
           };
           ky = fetch assets.${system}.ky;
