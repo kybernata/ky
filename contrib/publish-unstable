@@ -1,0 +1,298 @@
+#!/usr/bin/env bash
+# contrib/publish-unstable — build ky from main, publish the binaries as a
+# GitHub prerelease, and move the `unstable` branch to a generated flake that
+# installs them and compiles nothing.
+#
+# The unstable track is not a release: no v tag, no changelog, and the
+# prerelease is never Latest, so releases/latest and the installer stay on the
+# stable track. It runs from .github/workflows/unstable.yml (a daily schedule,
+# or a manual run on main); see docs/tooling.md.
+#
+# Steps:
+#   1. Resolve HEAD.
+#   2. Change gate: when `unstable` already records HEAD, stop (exit 0)
+#      unless --force or KY_UNSTABLE_FORCE=1.
+#   3. make check, make race, make cross-compile with the stamp from
+#      git describe, then SHA256SUMS.
+#   4. Create the prerelease unstable-<UTC yyyymmddHHMM>-<sha7> with the four
+#      binaries and SHA256SUMS (one per build).
+#   5. Render contrib/binary-flake.nix.in (shared with promote-stable),
+#      download every asset anonymously, check it, build the flake.
+#   6. Commit (child of the current `unstable`, so a plain fast-forward;
+#      this script never forces) and push with the token checkout persisted.
+#      When the push fails, the prerelease is deleted again.
+#   7. Delete the unstable- prereleases beyond the newest KEEP.
+#
+# --dry-run does steps 1-3 and 5 with the local $DIST in place of the
+# release, and creates, pushes and prunes nothing. Publishing needs CI on main.
+set -Eeuo pipefail
+
+DIR=$(cd "$(dirname "${0}")" && pwd)
+PROJECT_ROOT=$(cd "$DIR/.." && pwd)
+cd "$PROJECT_ROOT"
+# shellcheck source=contrib/lib/binary-flake.sh
+. "$DIR/lib/binary-flake.sh"
+
+# Project-specific names (copy these when reusing the script).
+PROJECT=ky
+BRANCH=unstable
+TAG_PREFIX=unstable-
+DEFAULT_REPO=kybernata/ky
+DIST=${DIST:-.amp/dist}
+KEEP=${KY_UNSTABLE_KEEP:-10}
+# Same release-tag namespace as the Makefile's VERSION (see its comment).
+DESCRIBE_ARGS=(--tags --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude 'v*[!0-9.]*')
+
+usage() {
+	cat <<'EOF'
+Usage: contrib/publish-unstable [--force] [--dry-run]
+
+Builds ky from HEAD and, when HEAD changed since the last unstable build,
+publishes the binaries as a GitHub prerelease and moves the unstable branch.
+
+  --force    build even when unstable already has this commit
+             (also KY_UNSTABLE_FORCE=1)
+  --dry-run  build and check the flake against the local dist directory;
+             create, push and prune nothing (works outside CI)
+EOF
+}
+
+FORCE=0
+[[ "${KY_UNSTABLE_FORCE:-}" != 1 ]] || FORCE=1
+DRY_RUN=0
+while (($#)); do
+	case "$1" in
+	-h | --help)
+		usage
+		exit 0
+		;;
+	--force) FORCE=1 ;;
+	--dry-run) DRY_RUN=1 ;;
+	*)
+		echo "error: unexpected argument: $1" >&2
+		usage >&2
+		exit 1
+		;;
+	esac
+	shift
+done
+[[ "$KEEP" =~ ^[1-9][0-9]*$ ]] || {
+	echo "error: KY_UNSTABLE_KEEP must be a positive number" >&2
+	exit 1
+}
+
+for tool in git curl nix make sed awk; do
+	command -v "$tool" >/dev/null || {
+		echo "error: '$tool' not found on PATH" >&2
+		exit 1
+	}
+done
+((DRY_RUN)) || command -v gh >/dev/null || {
+	echo "error: 'gh' not found on PATH" >&2
+	exit 1
+}
+
+# --- Where this runs ---
+
+if ((!DRY_RUN)); then
+	[[ "${GITHUB_ACTIONS:-}" == true ]] || {
+		echo "error: publishing runs only in GitHub Actions; use --dry-run locally" >&2
+		exit 1
+	}
+	[[ -n "${KY_DEFAULT_BRANCH:-}" && "${GITHUB_REF:-}" == "refs/heads/${KY_DEFAULT_BRANCH}" ]] || {
+		echo "error: unstable builds only from ${KY_DEFAULT_BRANCH:-the default branch} (KY_DEFAULT_BRANCH), not ${GITHUB_REF:-an unknown ref}" >&2
+		exit 1
+	}
+	[[ -n "${GH_TOKEN:-}" ]] || {
+		echo "error: GH_TOKEN is not set (the workflow passes secrets.GITHUB_TOKEN)" >&2
+		exit 1
+	}
+	[[ -z "$(git status --porcelain --untracked-files=no)" ]] || {
+		echo "error: the working tree is not clean" >&2
+		exit 1
+	}
+fi
+
+# The repository path: from the workflow, else from origin as promote-stable
+# does, else the project's own.
+REPO_PATH=${GITHUB_REPOSITORY:-}
+if [[ -z "$REPO_PATH" ]]; then
+	ORIGIN_URL=$(git remote get-url --push origin 2>/dev/null || true)
+	if [[ "$ORIGIN_URL" =~ ^ssh://([^/@]+@)?([^/:]+)(:[0-9]+)?/(.+)$ ]]; then
+		REPO_PATH=${BASH_REMATCH[4]}
+	elif [[ "$ORIGIN_URL" =~ ^https://([^/:]+)/(.+)$ ]]; then
+		REPO_PATH=${BASH_REMATCH[2]}
+	elif [[ "$ORIGIN_URL" =~ ^([^/@:]+@)?github\.com:(.+)$ ]]; then
+		REPO_PATH=${BASH_REMATCH[2]}
+	fi
+	REPO_PATH=${REPO_PATH#/}
+	REPO_PATH=${REPO_PATH%.git}
+fi
+[[ "$REPO_PATH" =~ ^[^/]+/[^/]+$ ]] || REPO_PATH=$DEFAULT_REPO
+
+# --- 1. Source ---
+
+SHA=$(git rev-parse HEAD)
+echo "${PROJECT} ${SHA}"
+
+# --- 2. Change gate ---
+
+PARENT=""
+set +e
+git ls-remote --exit-code --heads origin "refs/heads/${BRANCH}" >/dev/null
+LS_REMOTE_STATUS=$?
+set -e
+case "$LS_REMOTE_STATUS" in
+0)
+	git fetch -q --no-tags origin "+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
+	PARENT=$(git rev-parse "refs/remotes/origin/${BRANCH}")
+	SOURCE_NOW=$(git show "${PARENT}:SOURCE" 2>/dev/null) || {
+		echo "error: ${BRANCH} has no SOURCE file; this script did not write it" >&2
+		exit 1
+	}
+	LAST_SHA=$(awk -v p="$PROJECT" '$1 == p { print $2 }' <<<"$SOURCE_NOW")
+	LAST_RELEASE=$(awk '$1 == "release" { print $2 }' <<<"$SOURCE_NOW")
+	if [[ "$LAST_SHA" == "$SHA" ]]; then
+		if ((!FORCE)); then
+			echo "Unchanged since ${LAST_RELEASE:-the last ${BRANCH} build}; nothing to do."
+			exit 0
+		fi
+		echo "Unchanged since ${LAST_RELEASE:-the last ${BRANCH} build}; building anyway (--force)."
+	else
+		echo "Changed since the last ${BRANCH} build (${PROJECT} ${LAST_SHA:0:7})."
+	fi
+	;;
+2) echo "No ${BRANCH} branch yet; this build creates it." ;;
+*)
+	echo "error: could not query ${BRANCH} on origin (git ls-remote exited ${LS_REMOTE_STATUS})" >&2
+	exit 1
+	;;
+esac
+
+WORK=$(mktemp -d)
+PKG=""
+CREATED=0
+PUSHED=0
+cleanup() {
+	# A prerelease no branch points at must not outlive a failed run.
+	if ((CREATED && !PUSHED)); then
+		echo "deleting the unpublished prerelease ${PKG}" >&2
+		gh release delete "$PKG" --repo "$REPO_PATH" --cleanup-tag --yes >&2 ||
+			echo "warning: could not delete ${PKG}; delete it by hand" >&2
+	fi
+	rm -rf "$WORK"
+}
+trap cleanup EXIT
+mkdir "$WORK/flake" "$WORK/assets"
+
+# --- 3. Verify and build ---
+
+STAMP=$(git describe "${DESCRIBE_ARGS[@]}" 2>/dev/null || echo dev)
+PKG="${TAG_PREFIX}$(date -u +%Y%m%d%H%M)-${SHA:0:7}"
+echo "Version stamp: ${STAMP}"
+echo "Build: ${PKG}"
+
+make check VERSION="$STAMP"
+make race
+make cross-compile VERSION="$STAMP" DIST="$DIST"
+# Same format as the release's SHA256SUMS.
+(
+	cd "$DIST"
+	for a in "${BF_ASSETS[@]}"; do
+		printf '%s  %s\n' "$(bf_sha256_hex "$a")" "$a"
+	done | sort -k 2 >SHA256SUMS
+)
+
+# --- 4. Create the prerelease ---
+
+if ((DRY_RUN)); then
+	DIST_ABS=$(cd "$DIST" && pwd)
+	URL_BASE="file://${DIST_ABS}"
+	# The flake fetches from the release. Nix skips a fixed-output fetch
+	# when its store already holds a path with that name and hash, so adding
+	# the local files lets the build check run without uploading.
+	for a in "${BF_ASSETS[@]}"; do
+		nix-store --add-fixed sha256 "${DIST}/$a" >/dev/null
+	done
+else
+	URL_BASE="https://github.com/${REPO_PATH}/releases/download/${PKG}"
+	files=()
+	for f in "${BF_ASSETS[@]}" SHA256SUMS; do files+=("${DIST}/${f}"); done
+	echo "Creating prerelease ${PKG}..."
+	CREATED=1
+	gh release create "$PKG" "${files[@]}" --repo "$REPO_PATH" \
+		--prerelease --latest=false --target "$SHA" --title "$PKG" \
+		--notes "Unstable ${PROJECT} build ${STAMP} of ${SHA:0:7}. Not a release; install with: nix profile install github:${REPO_PATH}/${BRANCH}"
+fi
+
+# --- 5. Render, check, build ---
+
+# Downloads anonymously (no token), as every user's nix will.
+HASH_LINES=$(bf_asset_hashes "$URL_BASE" "$WORK/assets")
+mapfile -t HASHES <<<"$HASH_LINES"
+
+NIXPKGS_REV=$(bf_nixpkgs_rev HEAD "$WORK")
+[[ "$NIXPKGS_REV" =~ ^[0-9a-f]{40}$ ]] || {
+	echo "error: could not read a nixpkgs rev from HEAD's flake.lock" >&2
+	exit 1
+}
+
+bf_render "$WORK/flake/flake.nix" \
+	"TAG=unstable ${STAMP}" "VERSION=${STAMP#v}" "URL_BASE=${URL_BASE}" \
+	"NIXPKGS_REV=${NIXPKGS_REV}" "${HASHES[@]}"
+
+# The change gate reads the ky line; the rest is for people.
+cat >"$WORK/flake/SOURCE" <<EOF
+${PROJECT} ${SHA}
+version ${STAMP}
+release ${PKG}
+EOF
+
+cat >"$WORK/flake/README.md" <<EOF
+# ${PROJECT} unstable ${PKG}, prebuilt
+
+Generated by \`contrib/publish-unstable\` on \`main\`. Do not edit.
+
+This flake installs prebuilt ky and kyl binaries built from \`main\` at
+${SHA:0:7} (see SOURCE). It compiles nothing:
+
+    nix profile install 'github:${REPO_PATH}/${BRANCH}'
+
+Unstable builds are not releases: no changelog, and only the newest ${KEEP}
+builds stay downloadable, so pin \`stable\` or a \`bin-vX.Y.Z\` tag when a pin
+must keep working. Source and the flake that builds from source are on
+\`main\`.
+EOF
+
+bf_build_check "$WORK/flake" "$STAMP"
+
+if ((DRY_RUN)); then
+	rm -rf "${DIST}/unstable-flake"
+	cp -R "$WORK/flake" "${DIST}/unstable-flake"
+	echo "dry run: nothing created or pushed; rendered flake in ${DIST}/unstable-flake"
+	exit 0
+fi
+
+# --- 6. Commit and push ---
+
+COMMIT=$(bf_commit_tree "$WORK/flake" "$PARENT" \
+	"chore(${BRANCH}): ${PKG}" \
+	"Installs ${PROJECT} ${STAMP} from ${URL_BASE}. ${PROJECT} ${SHA}.")
+# A plain push: it succeeds only as a fast-forward. The token is the one
+# actions/checkout persisted.
+git push --no-follow-tags origin "${COMMIT}:refs/heads/${BRANCH}"
+PUSHED=1
+echo "${BRANCH} now installs ${PROJECT} ${STAMP} (${COMMIT:0:7})"
+
+# --- 7. Prune ---
+
+prune() {
+	local tags tag
+	tags=$(gh release list --repo "$REPO_PATH" --limit 1000 --json tagName,isPrerelease,isDraft,createdAt \
+		--jq "[.[] | select(.isPrerelease and (.isDraft | not) and (.tagName | startswith(\"${TAG_PREFIX}\")))] | sort_by(.createdAt) | reverse | .[${KEEP}:] | .[].tagName") || return 1
+	for tag in $tags; do
+		echo "Deleting old prerelease ${tag}"
+		gh release delete "$tag" --repo "$REPO_PATH" --cleanup-tag --yes || return 1
+	done
+}
+prune || echo "warning: pruning old ${TAG_PREFIX} prereleases failed; the build is published" >&2
