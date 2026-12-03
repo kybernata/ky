@@ -39,8 +39,15 @@ set_hash() {
 
 backup=$(mktemp)
 cp "$FLAKE" "$backup"
-restore() { cp "$backup" "$FLAKE"; rm -f "$backup"; }
-trap restore ERR INT TERM
+finished=0
+# One EXIT trap restores the flake unless the update finished. A signal only
+# exits, so the restore runs exactly once.
+cleanup() {
+  if [ "$finished" != 1 ]; then cp "$backup" "$FLAKE"; fi
+  rm -f "$backup"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 set_hash "$FAKE"
 log=$(nix build --no-link .#"$PACKAGE".goModules 2>&1 || true)
@@ -52,8 +59,7 @@ if [ -z "$got" ]; then
 fi
 
 set_hash "$got"
-trap - ERR INT TERM
-rm -f "$backup"
+finished=1
 
 if [ "$got" = "$current" ]; then
   echo "vendorHash unchanged: $got"

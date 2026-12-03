@@ -49,10 +49,13 @@
         installCheckPhase = ''
           runHook preInstallCheck
           for b in ky kyl; do
-            # Capture first: a pipe into head/grep can SIGPIPE the binary.
-            v=$($out/bin/$b version)
-            [[ $v == "$b dev (commit "* ]] \
-              || { echo "$b version has no '$b dev (commit ' identity line" >&2; exit 1; }
+            want="$b dev (commit ${commit} 1970-01-01T00:00:00Z)"
+            for arg in version --version; do
+              # Capture first: a pipe into head/grep can SIGPIPE the binary.
+              v=$($out/bin/$b $arg)
+              [[ $v == "$want" ]] \
+                || { echo "$b $arg printed '$v', want '$want'" >&2; exit 1; }
+            done
           done
           runHook postInstallCheck
         '';
@@ -62,6 +65,8 @@
           mainProgram = "ky";
         };
       };
+
+      mkKyl = ky: ky.overrideAttrs (o: { meta = o.meta // { mainProgram = "kyl"; }; });
     in {
       devShells = nixpkgs.lib.genAttrs systems (system:
         let pkgs = nixpkgs.legacyPackages.${system};
@@ -74,13 +79,14 @@
           };
         });
 
-      # One derivation under three names.
+      # One derivation under three names; kyl differs only in mainProgram, so
+      # `nix run .#kyl` runs kyl.
       packages = nixpkgs.lib.genAttrs systems (system:
         let ky = mkKy nixpkgs.legacyPackages.${system};
-        in { default = ky; inherit ky; kyl = ky; });
+        in { default = ky; inherit ky; kyl = mkKyl ky; });
 
       overlays.default = final: prev:
-        let ky = self.packages.${prev.stdenv.hostPlatform.system}.default;
-        in { inherit ky; kyl = ky; };
+        let ky = mkKy final;
+        in { inherit ky; kyl = mkKyl ky; };
     };
 }

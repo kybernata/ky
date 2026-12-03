@@ -8,7 +8,7 @@ DIST ?= .amp/dist
 # than digits and dots (rc tags and the like). No --always: on an untagged repo
 # describe fails and VERSION becomes dev. The commit is stamped separately.
 VERSION := $(shell git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude 'v*[!0-9.]*' --dirty 2>/dev/null || echo dev)
-COMMIT  := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)
+COMMIT  := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)$(shell git diff --quiet HEAD 2>/dev/null || echo -dirty)
 DATE    := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 # The nix package must use the same variable names (main.version/commit/date).
 LDFLAGS := -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.date=$(DATE)
@@ -81,7 +81,10 @@ changelog:
 release-notes:
 	@test -n "$(TAG)" || { echo "error: TAG is required, e.g. make release-notes TAG=v0.0.1" >&2; exit 1; }
 	@mkdir -p $(DIST)
+	@rm -f $(DIST)/RELEASE_NOTES.md
 	@if git rev-parse -q --verify "refs/tags/$(TAG)" >/dev/null; then \
+		test "$$(git rev-parse HEAD)" = "$$(git rev-parse "$(TAG)^{commit}")" \
+			|| { echo "release-notes: HEAD is not $(TAG); check out the tag" >&2; exit 1; }; \
 		git-cliff --current --strip header --output $(DIST)/RELEASE_NOTES.md; \
 	else \
 		git-cliff --unreleased --tag "$(TAG)" --strip header --output $(DIST)/RELEASE_NOTES.md; \
