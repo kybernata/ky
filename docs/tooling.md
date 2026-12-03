@@ -66,4 +66,5 @@ A maintainer sets these up on GitHub once, before the first release. They are se
   - `stable` branch: block force pushes and block deletion. Do not restrict updates: `contrib/promote-stable` pushes to it with an ordinary fast-forward.
   - `v*` tags: block updates and deletion, so a published release tag never moves.
   - `bin-v*` tags: block updates and deletion, for the same reason.
+  - `unstable-*` tags must stay unprotected: the unstable track (a later stage) deletes old ones.
   - Do not add a ruleset that blocks tag creation for the maintainer who runs `contrib/release`, or that requires a pull request on `stable`.
