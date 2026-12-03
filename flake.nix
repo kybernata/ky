@@ -22,6 +22,8 @@
         # rewrites this line; keep it on one line in this exact form.
         vendorHash = "sha256-6AzSdba/E9TwhjyQKxJEmTtQwpngiX/57q3FjKT3Gsc=";
         subPackages = [ "cmd/ky" "cmd/kyl" ];
+        # scripts/publish_unstable_test.go runs git against local repositories.
+        nativeCheckInputs = [ pkgs.git ];
         env.CGO_ENABLED = 0;
 
         ldflags = [

@@ -33,6 +33,11 @@ jobs:
           fetch-tags: true
 
       - uses: DeterminateSystems/nix-installer-action@e50d5f73bfe71c2dd0aa4218de8f4afa59f8f81d # v16
+        with:
+          # An empty endpoint turns off the installer's diagnostics upload.
+          # Its post-job step otherwise makes a network call that can time
+          # out and fail a job whose real work passed.
+          diagnostic-endpoint: ""
 
       # A tag can be pushed at a commit that never went through CI, so gate
       # the release on the same gate the branch workflow runs.

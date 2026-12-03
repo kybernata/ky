@@ -18,6 +18,8 @@ nix profile install github:kybernata/ky/stable
 nix profile install github:kybernata/ky/bin-vX.Y.Z
 ```
 
+For the latest `main` build instead of a release, use `github:kybernata/ky/unstable` (built daily on a schedule, plus manual runs; not a release, and only the newest 10 builds stay downloadable, so pin `stable` or a `bin-` tag when you need a pin to last). [Tooling](docs/tooling.md#unstable-track) has the details.
+
 Or with the installer, which verifies both binaries against the release's `SHA256SUMS` and installs them to `~/.local/bin` (set `KY_INSTALL_DIR` to change it, and `KY_VERSION=vX.Y.Z` to pin a release):
 
 ```sh
