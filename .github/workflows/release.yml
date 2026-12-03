@@ -35,9 +35,15 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@e50d5f73bfe71c2dd0aa4218de8f4afa59f8f81d # v16
 
       # A tag can be pushed at a commit that never went through CI, so gate
-      # the release on the same lint and tests the branch workflow runs.
+      # the release on the same gate the branch workflow runs.
+      - name: Repository hygiene
+        run: nix develop --command pre-commit run --all-files
+
       - name: check
         run: nix develop --command make check
+
+      - name: race
+        run: nix develop --command make race
 
       - name: cross-compile
         run: nix develop --command make cross-compile
