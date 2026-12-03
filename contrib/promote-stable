@@ -32,6 +32,12 @@ cd "$PROJECT_ROOT"
 # Project-specific names. Asset names and the identity-line check live in
 # lib/binary-flake.sh (BF_ASSETS, BF_BINARIES).
 NAME=ky
+# Overrides for a remote the origin URL cannot identify (an ssh host alias
+# such as github-personal:kybernata/ky). FORGE is github or gitlab; FORGE_HOST
+# and FORGE_REPO_PATH replace the host and path parsed from origin.
+FORGE=${KY_FORGE:-}
+FORGE_HOST=${KY_FORGE_HOST:-}
+FORGE_REPO_PATH=${KY_REPO_PATH:-}
 STABLE=stable
 POLL_SECONDS=20
 
@@ -140,20 +146,42 @@ fi
 HOST=${HOST,,}
 REPO_PATH=${REPO_PATH#/}
 REPO_PATH=${REPO_PATH%.git}
+[[ -z "$FORGE_HOST" ]] || HOST=${FORGE_HOST,,}
+[[ -z "$FORGE_REPO_PATH" ]] || REPO_PATH=${FORGE_REPO_PATH#/}
 
-# GitHub serves release assets under releases/download. Any other host is
-# taken to be GitLab, whose release links serve them under
-# -/releases/TAG/downloads (the release job's direct_asset_path).
-case "$HOST" in
-github.com)
+# Decide the forge from the host unless KY_FORGE says. A host that is neither
+# github.com nor a GitLab host is an error, not a guess: guessing wrong polls
+# a 404 until --wait runs out.
+if [[ -z "$FORGE" ]]; then
+	case "$HOST" in
+	github.com) FORGE=github ;;
+	gitlab.* | *.gitlab.* | gitlab-*) FORGE=gitlab ;;
+	*)
+		echo "error: cannot tell which forge hosts '${HOST}' (origin: ${ORIGIN_URL})" >&2
+		echo "set KY_FORGE=github or KY_FORGE=gitlab, and if the host or path in the origin URL is an alias," >&2
+		echo "KY_FORGE_HOST=<real host> and KY_REPO_PATH=<owner/repo>" >&2
+		exit 1
+		;;
+	esac
+fi
+
+# GitHub serves release assets under releases/download. GitLab release links
+# serve them under -/releases/TAG/downloads (the release job's
+# direct_asset_path).
+case "$FORGE" in
+github)
 	URL_BASE="https://github.com/${REPO_PATH}/releases/download/${TAG}"
 	STABLE_REF="github:${REPO_PATH}/${STABLE}"
 	PIN_REF="github:${REPO_PATH}/${BIN_TAG}"
 	;;
-*)
+gitlab)
 	URL_BASE="https://${HOST}/${REPO_PATH}/-/releases/${TAG}/downloads"
 	STABLE_REF="git+https://${HOST}/${REPO_PATH}?ref=${STABLE}"
 	PIN_REF="git+https://${HOST}/${REPO_PATH}?ref=refs/tags/${BIN_TAG}"
+	;;
+*)
+	echo "error: KY_FORGE must be github or gitlab, not '${FORGE}'" >&2
+	exit 1
 	;;
 esac
 
@@ -249,10 +277,12 @@ fi
 if [[ -z "$REUSE" ]]; then
 	# --- Wait for the release assets ---
 
-	RETRY_HINT="when the release has finished, run: contrib/promote-stable ${TAG}"
+	RETRY_FLAGS=""
+	((!TAG_ONLY)) || RETRY_FLAGS=" --tag-only"
+	RETRY_HINT="when the release has finished, run: contrib/promote-stable${RETRY_FLAGS} ${TAG}"
 
 	asset_ready() {
-		curl -fsSLI -o /dev/null "${URL_BASE}/$1"
+		curl -fsILo /dev/null "${URL_BASE}/$1" 2>/dev/null
 	}
 
 	if ((WAIT > 0)) && [[ -z "$ASSETS_DIR" ]]; then
@@ -264,7 +294,10 @@ if [[ -z "$REUSE" ]]; then
 			asset_ready SHA256SUMS || return 1
 			for a in "${BF_ASSETS[@]}"; do asset_ready "$a" || return 1; done
 		}
+		tries=0
 		until all_assets_ready; do
+			tries=$((tries + 1))
+			echo "Try ${tries}: the ${TAG} assets are not downloadable yet (waited $((SECONDS - DEADLINE + WAIT))s of ${WAIT}s)"
 			if ((SECONDS >= DEADLINE)); then
 				echo "error: the ${TAG} assets are still not downloadable; nothing was pushed" >&2
 				echo "$RETRY_HINT" >&2
