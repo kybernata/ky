@@ -15,7 +15,7 @@ make check
 make race
 ```
 
-`.envrc` offers the same shell through direnv. [Tooling](docs/tooling.md) documents pins, hooks, CI and attribution. `make build` produces `.amp/bin/ky` (the unchanged full TUI) and `.amp/bin/kyl` (inline/headless, without Bubble Tea or other Charm packages). Go 1.26 or newer can also build `./cmd/ky` or `./cmd/kyl` directly; Nix is development convenience, not a runtime dependency. The build checks the lightweight command's dependency graph so it cannot silently acquire the full interface.
+`.envrc` offers the same shell through direnv. [Tooling](docs/tooling.md) documents pins, hooks, CI and attribution. `make build` produces `.amp/bin/ky` (the unchanged full TUI) and `.amp/bin/kyl` (inline/headless, without Bubble Tea or other Charm packages). `ky version` and `kyl version` (or `--version`, as the only argument) print one line, `<name> <version> (commit <commit> <date>)`, without opening history, configuration or a terminal; extra arguments are an error. A plain `make build` stamps `dev` unless HEAD is described by a `vX.Y.Z` tag. Go 1.26 or newer can also build `./cmd/ky` or `./cmd/kyl` directly; Nix is development convenience, not a runtime dependency. The build checks the lightweight command's dependency graph so it cannot silently acquire the full interface.
 
 ### Shared application and public services
 

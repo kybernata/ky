@@ -29,7 +29,6 @@ func TestHandle(t *testing.T) {
 		{"none", nil, false},
 		{"version", []string{"version"}, true},
 		{"flag", []string{"--version"}, true},
-		{"extra args ignored", []string{"--version", "x"}, true},
 		{"not first", []string{"-ephemeral", "version"}, false},
 		{"prefix only", []string{"versions"}, false},
 		{"single dash", []string{"-version"}, false},
@@ -53,6 +52,16 @@ func TestHandle(t *testing.T) {
 				t.Fatalf("output = %q, want %q", out.String(), want)
 			}
 		})
+	}
+}
+
+func TestHandleExtraArgs(t *testing.T) {
+	for _, args := range [][]string{{"version", "extra"}, {"--version", "x"}} {
+		var out bytes.Buffer
+		handled, err := Handle(args, testInfo, &out)
+		if !handled || err == nil || out.Len() != 0 {
+			t.Fatalf("%v: handled=%v err=%v out=%q", args, handled, err, out.String())
+		}
 	}
 }
 
