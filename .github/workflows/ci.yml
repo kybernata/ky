@@ -19,6 +19,11 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: DeterminateSystems/nix-installer-action@e50d5f73bfe71c2dd0aa4218de8f4afa59f8f81d # v16
+        with:
+          # An empty endpoint turns off the installer's diagnostics upload.
+          # Its post-job step otherwise makes a network call that can time
+          # out and fail a job whose real work passed.
+          diagnostic-endpoint: ""
       - name: Repository hygiene
         run: nix develop --command pre-commit run --all-files
       - name: Checks
@@ -31,6 +36,11 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: DeterminateSystems/nix-installer-action@e50d5f73bfe71c2dd0aa4218de8f4afa59f8f81d # v16
+        with:
+          # An empty endpoint turns off the installer's diagnostics upload.
+          # Its post-job step otherwise makes a network call that can time
+          # out and fail a job whose real work passed.
+          diagnostic-endpoint: ""
       - name: Build the flake package
         run: nix build .#ky --print-build-logs
       - name: Both binaries report their version
@@ -45,5 +55,10 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: DeterminateSystems/nix-installer-action@e50d5f73bfe71c2dd0aa4218de8f4afa59f8f81d # v16
+        with:
+          # An empty endpoint turns off the installer's diagnostics upload.
+          # Its post-job step otherwise makes a network call that can time
+          # out and fail a job whose real work passed.
+          diagnostic-endpoint: ""
       - name: Cross-compile release targets
         run: nix develop --command make cross-compile
