@@ -1,0 +1,78 @@
+# Release. Pushing an annotated vX.Y.Z tag (contrib/release does it) is the
+# only human action; this workflow derives everything else. CHANGELOG.md is
+# generated here per release and never committed, so nothing in the repo can
+# disagree with the tag it was built from.
+#
+# This workflow never pushes a branch or tag. The stable branch and the
+# bin-vX.Y.Z tags are written by contrib/promote-stable on a maintainer's
+# machine, after this release exists.
+name: Release
+
+on:
+  push:
+    # Only release tags. bin-v* and unstable-* tags do not match.
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write
+
+env:
+  # Must match the Makefile's DIST default and contrib/release.
+  DIST: .amp/dist
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      # Full history and tags, both load-bearing: git-cliff walks the commit
+      # graph to build the changelog, and the Makefile's `git describe`
+      # stamps the version from the tag.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - uses: DeterminateSystems/nix-installer-action@e50d5f73bfe71c2dd0aa4218de8f4afa59f8f81d # v16
+
+      # A tag can be pushed at a commit that never went through CI, so gate
+      # the release on the same lint and tests the branch workflow runs.
+      - name: check
+        run: nix develop --command make check
+
+      - name: cross-compile
+        run: nix develop --command make cross-compile
+
+      - name: installer
+        run: cp scripts/install.sh "$DIST/ky-install.sh"
+
+      - name: changelog
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          nix develop --command make changelog
+          nix develop --command make release-notes TAG="$TAG"
+
+      # SHA256SUMS covers the four binaries, which is what the installer and
+      # contrib/promote-stable verify. The installer is not listed in it.
+      - name: checksums
+        working-directory: ${{ env.DIST }}
+        run: sha256sum ky-darwin-arm64 ky-linux-amd64 kyl-darwin-arm64 kyl-linux-amd64 > SHA256SUMS
+
+      # Assets are named explicitly, never globbed: $DIST also holds
+      # RELEASE_NOTES.md, which is the body and not an asset.
+      - name: publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" \
+            --title "$TAG" \
+            --notes-file "$DIST/RELEASE_NOTES.md" \
+            --verify-tag \
+            "$DIST/ky-darwin-arm64" \
+            "$DIST/ky-linux-amd64" \
+            "$DIST/kyl-darwin-arm64" \
+            "$DIST/kyl-linux-amd64" \
+            "$DIST/ky-install.sh" \
+            "$DIST/SHA256SUMS" \
+            "$DIST/CHANGELOG.md"
