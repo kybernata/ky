@@ -1,0 +1,376 @@
+#!/usr/bin/env bash
+# contrib/promote-stable — give a published release a nix flake that
+# installs its CI-built binaries and compiles nothing: a `bin-vX.Y.Z` tag
+# for that release, and (by default) the `stable` branch for the latest.
+# Both executables (ky and kyl) are installed from the release.
+#
+# A release tag's own flake builds from source, and cannot do otherwise:
+# a flake that fetches a binary must carry the binary's hash, the binaries
+# exist only after the release workflow builds them from the pushed tag, and each binary
+# embeds its commit. So the binary flake lives in a generated commit
+# beside the release: one flake.nix (rendered from
+# contrib/binary-flake.nix.in), its flake.lock, and a README. The flake
+# fetches the release assets, pinned by the hashes in the release's
+# SHA256SUMS. This script runs after the tag push (contrib/release calls it
+# with --wait).
+#
+# By default the commit becomes the next commit on `stable`, a child of
+# the previous one, so every push is a plain fast-forward: this script
+# never forces. That mode refuses a tag that is not on main, and a tag
+# that is not newer than what stable names now. --tag-only writes only the
+# `bin-vX.Y.Z` tag, for any release, so older and maintenance releases get
+# one too. Neither tree has workflow config, so pushing starts no GitHub Actions run.
+# CI never pushes stable or a bin- tag: this script runs on a maintainer's machine.
+set -Eeuo pipefail
+
+DIR=$(cd "$(dirname "${0}")" && pwd)
+PROJECT_ROOT=$(cd "$DIR/.." && pwd)
+cd "$PROJECT_ROOT"
+# shellcheck source=contrib/lib/binary-flake.sh
+. "$DIR/lib/binary-flake.sh"
+
+# Project-specific names. Asset names and the identity-line check live in
+# lib/binary-flake.sh (BF_ASSETS, BF_BINARIES).
+NAME=ky
+STABLE=stable
+POLL_SECONDS=20
+
+usage() {
+	cat <<'EOF'
+Usage: contrib/promote-stable [--wait SECONDS] [--tag-only] [--dry-run [--assets-dir DIR]] vX.Y.Z
+
+Reads the release's SHA256SUMS, checks all four release binaries against it,
+renders contrib/binary-flake.nix.in, builds it, commits it, tags that
+commit bin-vX.Y.Z, and pushes it as the next commit on the stable branch.
+
+  --wait SECONDS  poll until the release assets are downloadable, for at
+                  most SECONDS (contrib/release uses this after a tag push)
+  --tag-only      push only the bin-vX.Y.Z tag; leave stable where it is
+                  (for an older release, or one not made from main)
+  --dry-run       stop after the build; print the rendered flake's path
+  --assets-dir DIR
+                  with --dry-run only: use the files in DIR (the four
+                  binaries and SHA256SUMS, as `make cross-compile` and the
+                  release workflow write them) instead of a published
+                  release. Skips every origin, tag and stable check, and
+                  takes the nixpkgs pin from HEAD's flake.lock. For testing
+                  before a release exists.
+EOF
+}
+
+usage_error() {
+	echo "error: $*" >&2
+	usage >&2
+	exit 1
+}
+
+# --- Parse arguments ---
+
+WAIT=0
+TAG_ONLY=0
+DRY_RUN=0
+ASSETS_DIR=""
+TAG=""
+while (($#)); do
+	case "$1" in
+	-h | --help)
+		usage
+		exit 0
+		;;
+	--wait)
+		[[ $# -ge 2 && "$2" =~ ^[0-9]+$ ]] || usage_error "--wait needs a number of seconds"
+		WAIT=$2
+		shift 2
+		;;
+	--tag-only)
+		TAG_ONLY=1
+		shift
+		;;
+	--dry-run)
+		DRY_RUN=1
+		shift
+		;;
+	--assets-dir)
+		[[ $# -ge 2 && -n "$2" ]] || usage_error "--assets-dir needs a directory"
+		[[ -d "$2" ]] || usage_error "--assets-dir: not a directory: $2"
+		ASSETS_DIR=$(cd "$2" && pwd)
+		shift 2
+		;;
+	v[0-9]*)
+		[[ -z "$TAG" ]] || usage_error "exactly one release tag is required"
+		[[ "$1" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || usage_error "invalid release tag: $1"
+		TAG=$1
+		shift
+		;;
+	*) usage_error "unexpected argument: $1" ;;
+	esac
+done
+[[ -n "$TAG" ]] || usage_error "exactly one release tag is required"
+[[ -z "$ASSETS_DIR" || "$DRY_RUN" == 1 ]] || usage_error "--assets-dir is only valid with --dry-run"
+VERSION=${TAG#v}
+# The bin- prefix keeps these tags out of the release namespace: the
+# Makefile's `git describe --match ... --exclude ...` cannot see them, and they
+# sit on commits that main's history never reaches, so git-cliff never
+# meets them either.
+BIN_TAG="bin-${TAG}"
+
+for tool in git curl nix nix-store sed sort; do
+	command -v "$tool" >/dev/null || {
+		echo "error: '$tool' not found on PATH" >&2
+		exit 1
+	}
+done
+
+# --- Where the release lives ---
+
+ORIGIN_URL=$(git remote get-url --push origin)
+if [[ "$ORIGIN_URL" =~ ^ssh://([^/@]+@)?([^/:]+)(:[0-9]+)?/(.+)$ ]]; then
+	HOST=${BASH_REMATCH[2]}
+	REPO_PATH=${BASH_REMATCH[4]}
+elif [[ "$ORIGIN_URL" =~ ^https://([^/:]+)/(.+)$ ]]; then
+	HOST=${BASH_REMATCH[1]}
+	REPO_PATH=${BASH_REMATCH[2]}
+elif [[ "$ORIGIN_URL" =~ ^([^/@:]+@)?([^/:]+):(.+)$ ]]; then
+	HOST=${BASH_REMATCH[2]}
+	REPO_PATH=${BASH_REMATCH[3]}
+else
+	echo "error: unsupported origin URL: $ORIGIN_URL" >&2
+	exit 1
+fi
+HOST=${HOST,,}
+REPO_PATH=${REPO_PATH#/}
+REPO_PATH=${REPO_PATH%.git}
+
+# GitHub serves release assets under releases/download. Any other host is
+# taken to be GitLab, whose release links serve them under
+# -/releases/TAG/downloads (the release job's direct_asset_path).
+case "$HOST" in
+github.com)
+	URL_BASE="https://github.com/${REPO_PATH}/releases/download/${TAG}"
+	STABLE_REF="github:${REPO_PATH}/${STABLE}"
+	PIN_REF="github:${REPO_PATH}/${BIN_TAG}"
+	;;
+*)
+	URL_BASE="https://${HOST}/${REPO_PATH}/-/releases/${TAG}/downloads"
+	STABLE_REF="git+https://${HOST}/${REPO_PATH}?ref=${STABLE}"
+	PIN_REF="git+https://${HOST}/${REPO_PATH}?ref=refs/tags/${BIN_TAG}"
+	;;
+esac
+
+# --- Validate the tags against origin, and against the current stable ---
+#
+# Sets RELEASE_COMMIT, PARENT, CURRENT and REUSE. A local --assets-dir dry
+# run has no published release, so it skips all of this.
+
+RELEASE_COMMIT=""
+PARENT=""
+CURRENT=""
+REUSE=""
+
+check_refs() {
+	REMOTE_TAGS=$(git ls-remote --tags origin "refs/tags/${TAG}" "refs/tags/${BIN_TAG}") || {
+		echo "error: could not query origin for tags ${TAG} and ${BIN_TAG}" >&2
+		exit 1
+	}
+	REMOTE_TAG=$(awk -v r="refs/tags/${TAG}" '$2 == r { print $1 }' <<<"$REMOTE_TAGS")
+	[[ -n "$REMOTE_TAG" ]] || {
+		echo "error: tag ${TAG} is not on origin; push the release first" >&2
+		exit 1
+	}
+	if awk -v r="refs/tags/${BIN_TAG}" '$2 == r { found = 1 } END { exit !found }' <<<"$REMOTE_TAGS"; then
+		echo "error: ${BIN_TAG} is already on origin; a release's binary flake is written once" >&2
+		exit 1
+	fi
+	git fetch -q --no-tags origin "+refs/heads/main:refs/remotes/origin/main" "refs/tags/${TAG}:refs/tags/${TAG}"
+	[[ "$REMOTE_TAG" == "$(git rev-parse "refs/tags/${TAG}")" ]] || {
+		echo "error: local tag ${TAG} differs from origin's" >&2
+		exit 1
+	}
+	RELEASE_COMMIT=$(git rev-parse "${TAG}^{commit}")
+	if ((!TAG_ONLY)) && ! git merge-base --is-ancestor "$RELEASE_COMMIT" refs/remotes/origin/main; then
+		echo "error: ${TAG} is not on origin/main; only releases from main move ${STABLE}" >&2
+		echo "to give it a ${BIN_TAG} tag alone, run: contrib/promote-stable --tag-only ${TAG}" >&2
+		exit 1
+	fi
+
+	set +e
+	git ls-remote --exit-code --heads origin "refs/heads/${STABLE}" >/dev/null
+	LS_REMOTE_STATUS=$?
+	set -e
+	case "$LS_REMOTE_STATUS" in
+	0)
+		git fetch -q --no-tags origin "+refs/heads/${STABLE}:refs/remotes/origin/${STABLE}"
+		PARENT=$(git rev-parse "refs/remotes/origin/${STABLE}")
+		CURRENT=$(git show "${PARENT}:flake.nix" | sed -n 's/^ *version = "\(.*\)";$/\1/p')
+		[[ -n "$CURRENT" ]] || {
+			echo "error: ${STABLE}'s flake.nix names no version; this script did not write it" >&2
+			exit 1
+		}
+		;;
+	2) ;;
+	*)
+		echo "error: could not query ${STABLE} on origin (git ls-remote exited ${LS_REMOTE_STATUS})" >&2
+		exit 1
+		;;
+	esac
+
+	# When stable's tip already installs this release, --tag-only tags that
+	# commit instead of writing a second flake for the same release.
+	if ((TAG_ONLY)); then
+		if [[ -n "$CURRENT" && "$CURRENT" == "$VERSION" ]]; then
+			REUSE=$PARENT
+			echo "Tagging ${STABLE}'s tip, which already installs ${TAG}, as ${BIN_TAG}"
+		else
+			echo "Writing ${BIN_TAG}; ${STABLE} stays where it is"
+		fi
+	elif [[ -n "$CURRENT" ]]; then
+		NEWEST=$(printf '%s\n%s\n' "$CURRENT" "$VERSION" | sort -V | tail -n 1)
+		if [[ "$CURRENT" == "$VERSION" || "$NEWEST" != "$VERSION" ]]; then
+			echo "error: ${STABLE} already names v${CURRENT}; ${TAG} is not newer" >&2
+			echo "to give it a ${BIN_TAG} tag alone, run: contrib/promote-stable --tag-only ${TAG}" >&2
+			exit 1
+		fi
+		echo "Moving ${STABLE} from v${CURRENT} to ${TAG}"
+	else
+		echo "Creating ${STABLE} at ${TAG}"
+	fi
+}
+
+if [[ -z "$ASSETS_DIR" ]]; then
+	check_refs
+else
+	# fetchurl would otherwise fetch from file://, which the nix sandbox
+	# cannot read, so the assets go into the store under their fixed hashes
+	# first, as fetchurl would have put them there.
+	URL_BASE="file://${ASSETS_DIR}"
+	echo "Local assets from ${ASSETS_DIR}; skipping the origin, tag and ${STABLE} checks"
+fi
+
+if [[ -z "$REUSE" ]]; then
+	# --- Wait for the release assets ---
+
+	RETRY_HINT="when the release has finished, run: contrib/promote-stable ${TAG}"
+
+	asset_ready() {
+		curl -fsSLI -o /dev/null "${URL_BASE}/$1"
+	}
+
+	if ((WAIT > 0)) && [[ -z "$ASSETS_DIR" ]]; then
+		trap 'echo; echo "interrupted: nothing was pushed; ${RETRY_HINT}" >&2; exit 130' INT
+		DEADLINE=$((SECONDS + WAIT))
+		echo "Waiting up to ${WAIT}s for the ${TAG} assets at ${URL_BASE}"
+		all_assets_ready() {
+			local a
+			asset_ready SHA256SUMS || return 1
+			for a in "${BF_ASSETS[@]}"; do asset_ready "$a" || return 1; done
+		}
+		until all_assets_ready; do
+			if ((SECONDS >= DEADLINE)); then
+				echo "error: the ${TAG} assets are still not downloadable; nothing was pushed" >&2
+				echo "$RETRY_HINT" >&2
+				exit 1
+			fi
+			sleep "$POLL_SECONDS"
+		done
+		trap - INT
+	fi
+
+	# --- Hashes: SHA256SUMS, checked against the real downloads ---
+
+	WORK=$(mktemp -d)
+	if ((DRY_RUN)); then
+		trap 'echo "dry run: rendered flake kept in ${WORK}/flake"' EXIT
+	else
+		trap 'rm -rf "$WORK"' EXIT
+	fi
+	mkdir "$WORK/flake" "$WORK/assets"
+
+	# Every asset is downloaded and checked against SHA256SUMS
+	# (lib/binary-flake.sh explains why not through nix).
+	HASH_LINES=$(bf_asset_hashes "$URL_BASE" "$WORK/assets")
+	mapfile -t HASHES <<<"$HASH_LINES"
+	if [[ -n "$ASSETS_DIR" ]]; then
+		for asset in "${BF_ASSETS[@]}"; do
+			nix-store --add-fixed sha256 "$WORK/assets/${asset}" >/dev/null
+		done
+	fi
+
+	# --- Render, lock, and build the flake ---
+
+	# Pin the nixpkgs the release itself was built with. A release older
+	# than its flake.lock falls back to main's pin.
+	if [[ -n "$ASSETS_DIR" ]]; then
+		NIXPKGS_REV=$(bf_nixpkgs_rev HEAD "$WORK")
+	else
+		NIXPKGS_REV=$(bf_nixpkgs_rev "$TAG" "$WORK")
+		[[ "$NIXPKGS_REV" =~ ^[0-9a-f]{40}$ ]] || NIXPKGS_REV=$(bf_nixpkgs_rev refs/remotes/origin/main "$WORK")
+	fi
+	[[ "$NIXPKGS_REV" =~ ^[0-9a-f]{40}$ ]] || {
+		echo "error: could not read a nixpkgs rev from ${TAG}'s or main's flake.lock" >&2
+		exit 1
+	}
+
+	bf_render "$WORK/flake/flake.nix" \
+		"TAG=${TAG}" "VERSION=${VERSION}" "URL_BASE=${URL_BASE}" \
+		"NIXPKGS_REV=${NIXPKGS_REV}" "${HASHES[@]}"
+
+	cat >"$WORK/flake/README.md" <<EOF
+# ${NAME} ${TAG}, prebuilt
+
+Generated by \`contrib/promote-stable\` on \`main\`. Do not edit.
+
+This flake installs the ${TAG} release's prebuilt ky and kyl binaries and
+compiles nothing:
+
+    nix profile install '${PIN_REF}'   # this release
+    nix profile install '${STABLE_REF}'   # the latest release
+
+Source, issues, and the flake that builds from source are on \`main\`.
+EOF
+
+	# Each binary prints "<name> <tag> (commit ...)" as its first line.
+	bf_build_check "$WORK/flake" "$TAG"
+
+	if ((DRY_RUN)); then
+		exit 0
+	fi
+
+	# --- Commit (the working tree is never touched) ---
+
+	SCOPE=bin
+	COMMIT_PARENT=""
+	if ((!TAG_ONLY)); then
+		SCOPE=$STABLE
+		COMMIT_PARENT=$PARENT
+	fi
+	COMMIT=$(bf_commit_tree "$WORK/flake" "$COMMIT_PARENT" \
+		"chore(${SCOPE}): ${TAG}" \
+		"Installs the ${TAG} release binaries from ${URL_BASE}. Release commit: ${RELEASE_COMMIT}.")
+else
+	((!DRY_RUN)) || {
+		echo "dry run: would tag ${REUSE} as ${BIN_TAG}"
+		exit 0
+	}
+	COMMIT=$REUSE
+fi
+
+# --- Tag and push ---
+
+git tag -f -a -m "${NAME} ${TAG}, prebuilt: the release binaries as a nix flake" "$BIN_TAG" "$COMMIT" >/dev/null
+REFSPECS=("refs/tags/${BIN_TAG}:refs/tags/${BIN_TAG}")
+if ((!TAG_ONLY)); then
+	REFSPECS=("${COMMIT}:refs/heads/${STABLE}" "${REFSPECS[@]}")
+fi
+# --atomic: stable and its bin- tag land together or not at all.
+git push --atomic --no-follow-tags origin "${REFSPECS[@]}"
+if ((!TAG_ONLY)); then
+	git fetch -q --no-tags origin "+refs/heads/${STABLE}:refs/remotes/origin/${STABLE}"
+fi
+
+echo
+echo "${TAG} now installs from its release binary:"
+echo "  nix profile install '${PIN_REF}'"
+if ((!TAG_ONLY)); then
+	echo "${STABLE} names ${TAG} too:"
+	echo "  nix profile install '${STABLE_REF}'"
+fi
