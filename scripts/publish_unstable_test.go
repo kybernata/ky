@@ -102,6 +102,8 @@ func gitTestEnv(root string) []string {
 	return append(os.Environ(),
 		"HOME="+root,
 		"GIT_CONFIG_NOSYSTEM=1",
+		// A forced CI run exports these; the gate cases must not inherit them.
+		"KY_UNSTABLE_FORCE=", "KY_UNSTABLE_KEEP=",
 		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@example.com",
 		"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@example.com",
 	)
