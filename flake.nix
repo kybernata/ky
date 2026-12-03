@@ -66,7 +66,9 @@
         };
       };
 
-      mkKyl = ky: ky.overrideAttrs (o: { meta = o.meta // { mainProgram = "kyl"; }; });
+      # `//` (not overrideAttrs) keeps the same store path: this nixpkgs puts
+      # mainProgram into the derivation env, so overrideAttrs would rebuild.
+      mkKyl = ky: ky // { meta = ky.meta // { mainProgram = "kyl"; }; };
     in {
       devShells = nixpkgs.lib.genAttrs systems (system:
         let pkgs = nixpkgs.legacyPackages.${system};

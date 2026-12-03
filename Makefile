@@ -8,7 +8,7 @@ DIST ?= .amp/dist
 # than digits and dots (rc tags and the like). No --always: on an untagged repo
 # describe fails and VERSION becomes dev. The commit is stamped separately.
 VERSION := $(shell git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude 'v*[!0-9.]*' --dirty 2>/dev/null || echo dev)
-COMMIT  := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)$(shell git diff --quiet HEAD 2>/dev/null || echo -dirty)
+COMMIT  := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)$(shell git rev-parse -q --verify HEAD >/dev/null 2>&1 && ! git diff --quiet HEAD 2>/dev/null && echo -dirty)
 DATE    := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 # The nix package must use the same variable names (main.version/commit/date).
 LDFLAGS := -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.date=$(DATE)
