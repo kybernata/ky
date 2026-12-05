@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/kybernata/ky/application"
 )
 
 // Document retains the origin of captured instruction or reference text.
@@ -25,7 +27,7 @@ type Composition struct {
 // ToolRegistration keeps the advertised function and its handler together.
 type ToolRegistration struct {
 	Definition json.RawMessage
-	Run        func(context.Context, string, string, ToolCall) (string, error)
+	Run        func(context.Context, application.Call) (string, error)
 }
 
 // ConfigureTools installs extra tools before any work starts. Built-in names

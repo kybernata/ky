@@ -19,6 +19,7 @@ type editor struct {
 	wire    []byte
 	pasting bool
 	row     int
+	masked  bool // Private editor only; never used for the conversation draft.
 }
 
 func (e *editor) insert(text string) {
@@ -38,8 +39,11 @@ func (e *editor) feed(data []byte) byte {
 			if end < 0 {
 				return 0
 			}
-			text := strings.ReplaceAll(string(e.wire[:end]), "\r\n", "\n")
-			e.insert(clean(strings.ReplaceAll(text, "\r", "\n")))
+			text := string(e.wire[:end])
+			if !e.masked {
+				text = clean(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n"))
+			}
+			e.insert(text) // Masked input preserves pasted text without echoing it.
 			e.wire, e.pasting = e.wire[end+6:], false
 			continue
 		}
@@ -139,7 +143,7 @@ func (e *editor) feed(data []byte) byte {
 
 func (e *editor) key(r rune) byte {
 	switch r {
-	case '\r', 3, 28, 24:
+	case '\r', 3, 19, 28, 24:
 		return byte(r)
 	case '\n':
 		e.insert("\n") // Ctrl+J is distinct from terminal Enter (CR).
@@ -174,6 +178,9 @@ func (e *editor) draw(t *transcript, width, height int) {
 	view.WriteString("> ")
 	row, col, cursorRow, cursorCol := 0, 2, 0, 2
 	for i, r := range e.draft {
+		if e.masked {
+			r = '*'
+		}
 		if r == '\n' {
 			view.WriteString("\n")
 			row, col = row+1, 0

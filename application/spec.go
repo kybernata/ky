@@ -71,4 +71,10 @@ type Call struct {
 	RunID     string
 	ToolID    string
 	Arguments json.RawMessage
+	// RequestPrivateInput asks the local terminal operator for an ephemeral
+	// value, bound to this handler invocation. Headless/redirected sessions
+	// return an unavailable error. The prompt must contain no secrets.
+	// The trusted handler must not return, log, persist, or otherwise expose
+	// the answer through model-visible output. This is not an OS sandbox.
+	RequestPrivateInput func(context.Context, string) (string, error) `json:"-"`
 }

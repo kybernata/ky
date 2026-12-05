@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/kybernata/ky/application"
 )
 
 // Source is declared metadata, not receiver-authenticated authority.
@@ -428,7 +430,15 @@ func (e *Engine) runTool(ctx context.Context, run string, call ToolCall, output 
 		if json.Unmarshal([]byte(call.Function.Arguments), &arguments) != nil || arguments == nil {
 			return "", ErrInvalid
 		}
-		return tool.Run(ctx, e.Session.Directory, run, call)
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel() // A retained callback cannot outlive its handler invocation.
+		return tool.Run(ctx, application.Call{
+			Directory: e.Session.Directory, RunID: run, ToolID: call.ID,
+			Arguments: json.RawMessage(call.Function.Arguments),
+			RequestPrivateInput: func(requestCtx context.Context, prompt string) (string, error) {
+				return e.requestPrivateInput(requestCtx, ctx, run, call.ID, name, prompt)
+			},
+		})
 	}
 	if name == "read_history" {
 		return e.readHistory(call.Function.Arguments)

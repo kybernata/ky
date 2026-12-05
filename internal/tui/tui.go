@@ -22,6 +22,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	rw "github.com/mattn/go-runewidth"
 	"github.com/rivo/uniseg"
+	"golang.org/x/term"
 
 	"github.com/kybernata/ky/internal/harness"
 	"github.com/kybernata/ky/internal/status"
@@ -48,9 +49,13 @@ type model struct {
 
 	programStatus *terminalstatus.Reporter
 
-	focus  int
-	follow bool
-	error  string
+	focus         int
+	follow        bool
+	error         string
+	privateInput  *harness.PrivateInputRequest
+	privateValue  []rune
+	privateClosed string
+	privateOffset int
 
 	// picker is the open F7 model-selection sheet, or nil. It owns no draft
 	// or history state: closing it leaves both exactly as they were, and no
@@ -193,6 +198,8 @@ func Run(e *harness.Engine) error {
 // RunApplication renders a named application's foreground composer until the
 // user exits or ctx is canceled. The caller retains ownership of the engine.
 func RunApplication(ctx context.Context, e *harness.Engine, name string) error {
+	e.SetPrivateInputAvailable(term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())))
+	defer e.SetPrivateInputAvailable(false)
 	reports := terminalstatus.Start(e, name, os.Stdout)
 	defer reports.Close(os.Stdout)
 	m := model{
@@ -245,6 +252,9 @@ func poll() tea.Cmd {
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.noticeTick++
+	if m.privateInput != nil {
+		return m.updatePrivateInput(msg)
+	}
 	switch msg := msg.(type) {
 	case branchResult:
 		m.branch, m.branchOK = msg.branch, msg.ok
@@ -578,6 +588,13 @@ func (m model) applySwitch(provider, modelID, label string) (tea.Model, tea.Cmd)
 func (m model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	s := msg.String()
 	switch s {
+	case "ctrl+s":
+		if request := m.engine.PrivateInput(); request != nil {
+			m.privateInput = request
+			m.privateValue, m.privateClosed = nil, ""
+			m.privateOffset = 0
+		}
+		return m, nil
 	case "ctrl+q":
 		return m, tea.Quit
 	case "ctrl+c":
@@ -2045,6 +2062,9 @@ func (m model) copyVisible(hit *copyHit) bool {
 }
 
 func (m model) View() tea.View {
+	if m.privateInput != nil {
+		return m.privateInputView()
+	}
 	w := max(1, m.width)
 	sep := divider.wrap(strings.Repeat("─", w))
 	composer := strings.TrimSuffix(m.draft.View(), "\n")
@@ -2070,6 +2090,9 @@ func (m model) View() tea.View {
 		}
 	}
 	status := m.statusRow(w)
+	if request := m.engine.PrivateInput(); request != nil {
+		status = ansi.Truncate("Private input requested by "+plain(request.Consumer)+" · Ctrl+S to review", w, "…")
+	}
 	body := strings.Join(lines, "\n") + "\n" + status + "\n"
 	if sheet := m.pickerRow(w); sheet != "" {
 		body += sheet + "\n"

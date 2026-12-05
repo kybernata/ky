@@ -92,12 +92,14 @@ type Engine struct {
 	// Prompt composes current instructions once per run. Nil uses Ky's default.
 	Prompt func(context.Context, string) (string, error)
 	// Compose additionally retains document provenance. It takes precedence over Prompt.
-	Compose            func(context.Context, string) (Composition, error)
-	started            bool
-	extraTools         map[string]ToolRegistration
-	extraDefinitions   []json.RawMessage
-	DiscoveryDirectory string
-	MessagingPort      string
+	Compose               func(context.Context, string) (Composition, error)
+	started               bool
+	extraTools            map[string]ToolRegistration
+	extraDefinitions      []json.RawMessage
+	privateInputAvailable bool
+	privateInput          *pendingPrivateInput
+	DiscoveryDirectory    string
+	MessagingPort         string
 	// ModelSource resolves offline provider/model switches, registered by
 	// assembly exactly like Compose or the messaging port. Nil leaves
 	// switching unsupported: a choice for embedded applications, not an error.

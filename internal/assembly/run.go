@@ -464,9 +464,7 @@ func toolRegistrations(tools []application.Tool) ([]harness.ToolRegistration, er
 		if err != nil {
 			return nil, err
 		}
-		registrations = append(registrations, harness.ToolRegistration{Definition: definition, Run: func(ctx context.Context, directory, run string, call harness.ToolCall) (string, error) {
-			return tool.Run(ctx, application.Call{Directory: directory, RunID: run, ToolID: call.ID, Arguments: json.RawMessage(call.Function.Arguments)})
-		}})
+		registrations = append(registrations, harness.ToolRegistration{Definition: definition, Run: tool.Run})
 	}
 	return registrations, nil
 }

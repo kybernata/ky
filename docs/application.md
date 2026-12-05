@@ -160,6 +160,101 @@ reconciling an uncertain external effect: returning an error does not prove the
 effect never occurred. Tools retain trusted OS-account access and current policy;
 no new approval/quota layer or parallel execution is introduced.
 
+### Local ephemeral private input
+
+Trusted compiled tool handlers also receive
+`Call.RequestPrivateInput(ctx, prompt) (string, error)`. It asks the attached
+local terminal operator for one value, without putting that value in the tool
+schema, arguments, normal composer, model request, tool result or saved history.
+This does not register a generic model-facing secret-reading tool. Stock built-in
+tools do not request private input; applications opt in by using the callback in
+their own trusted handlers. Keep the prompt non-secret and return only a safe
+operation status, never the answer or an error containing it.
+
+For example, this complete application registers a synthetic-only tool through
+`Spec.Extend`. The input is not a tool parameter. When the model invokes the
+tool, Ky asks the local operator for the value and returns only the fixed check
+result to the model. It does not perform an external operation or use credentials.
+
+```go
+package main
+
+import (
+    "context"
+    "encoding/json"
+    "fmt"
+    "os"
+
+    "github.com/kybernata/ky/app"
+)
+
+func main() {
+    err := app.Run(context.Background(), os.Args[1:], app.Spec{
+        Extend: func(app.Services) (app.Extensions, error) {
+            return app.Extensions{Tools: []app.Tool{{
+                Name: "synthetic_input_check",
+                Description: "Ask the local operator for synthetic test input and report whether it matches the demo marker. Use only when the operator requests this demonstration. No credential or external operation is involved.",
+                Parameters: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
+                Run: func(ctx context.Context, call app.Call) (string, error) {
+                    value, err := call.RequestPrivateInput(ctx,
+                        "Synthetic demo: enter SYNTHETIC-DEMO-ONLY; do not enter credentials")
+                    if err != nil {
+                        return "Input unavailable or canceled; check not performed.", nil
+                    }
+                    if value != "SYNTHETIC-DEMO-ONLY" {
+                        return "Synthetic input did not match.", nil
+                    }
+                    return "Synthetic input matched; value withheld.", nil
+                },
+            }}}, nil
+        },
+    })
+    if err != nil {
+        _, _ = fmt.Fprintln(os.Stderr, err)
+        os.Exit(1)
+    }
+}
+```
+
+This example uses the application's ordinary provider configuration; launching
+it and asking the model to invoke the tool may make provider calls. A match result
+is deliberately disclosed for this synthetic marker. A real consumer must decide
+which operation results are safe to disclose, keep the value inside the intended
+operation, and avoid returning raw downstream errors or logging sensitive data.
+Do not put the value in model context, process arguments/environment or a file.
+
+The full and inline terminal frontends announce the requesting tool. **Ctrl+S**
+opens a separate masked editor; the ordinary unsent draft stays untouched. Enter
+delivers, Ctrl+C cancels private input (Esc also cancels in the full interface).
+In the full interface, requester and purpose wrap without truncation. Use ↑/↓,
+PgUp/PgDn, Home/End or the mouse wheel to inspect the entire form when it exceeds
+the terminal height; the bottom line shows the visible row range. Scrolling does
+not edit or submit input. At a one-row terminal height, the row is reserved for
+form content and the scroll hint is omitted.
+After delivery or cancellation, the private editor discards additional input
+until an explicit Ctrl+S returns to the conversation. Bracketed paste never
+submits. Headless, redirected input or redirected output has no answer surface
+and returns an unavailable error; there is no `/dev/tty` or native-API fallback.
+
+Ky assigns the request ID and binds it to this execution, run, tool call and
+registered consumer. An answer is delivered at most once, to that exact live
+request; wrong, duplicate, canceled or late answers are refused. Cancellation,
+frontend detach and owner shutdown end a pending request. The callback expires
+when its handler returns. Requests and answers are memory-only, never restored
+or replayed on resume. Delivery is not evidence that the consumer completed its
+operation; existing uncertain-effect rules still apply. Handlers make requests
+sequentially, as the runtime executes tools sequentially.
+
+**Trust boundary:** the consumer, Ky process, terminal and OS account are trusted.
+The consumer receives plaintext and can leak it if incorrectly written; Ky does
+not scrub arbitrary tool output or revoke existing tool permissions. No durable
+secret store, environment injection, credential proxy/broker, private-file grant,
+remote routing or secret-answer native endpoint is added. There is no promise of
+memory zeroization, protection from swap/core dumps/terminal instrumentation,
+or isolation from malicious agent-controlled same-account execution. Such
+isolation requires a separate protected credential holder and a constrained
+operation interface, not another masked prompt.
+
 ## Compiled observation plugins
 
 `Plugins` registers trusted Go packages, not dynamic Go shared objects or
