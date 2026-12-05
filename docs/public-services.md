@@ -136,12 +136,12 @@ Active entries require a connection (server/extension) or nonblank path (skill
 source); disabled entries may be override-only placeholders. Removing a fragment
 can therefore reveal a dangling active override as an attributable error.
 
-This is configuration support only: **no MCP client, skill discovery/loading or
-executable hook runtime is implemented by this foundation**. Enabled records
-describe intended activation for future consumers; current loading/inspection
-does not launch, authenticate or contact anything. No watcher, installer, secret
-store or project executable discovery is added. Later runtimes consume this
-startup/reopen snapshot, not live filesystem changes.
+This configuration service itself never launches, authenticates or contacts
+anything. The shared runtime consumes its startup/reopen snapshot for
+[standalone stdio MCP tools](../README.md#local-mcp-tools); offline inspection
+does not activate them. Skills and executable hooks are separate consumers,
+not protocol work performed by configuration loading. No watcher, installer,
+secret store or project executable discovery is added.
 
 ```yaml
 # ~/.config/ky/config.d/search.yaml (or the application's own namespace)

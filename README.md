@@ -111,8 +111,69 @@ Existing settings still replace top-level values; new `mcp.servers`, `extensions
 and `skills.sources` compose by entry with atomic connections/hooks/options/lists.
 `ky --explain-config` (also `kyl`) shows redacted effective **file** values and
 entry/field origins offline, without opening history or starting integrations.
-This is a [configuration foundation](docs/public-services.md#integration-configuration-foundation),
-with [Agent Skills](#agent-skills) support; it is not an executable-hook implementation.
+See the [configuration foundation](docs/public-services.md#integration-configuration-foundation).
+Configured standalone stdio MCP tools and [Agent Skills](#agent-skills) are
+available in both frontends; executable hooks are not implemented.
+
+### Local MCP tools
+
+Register an ordinary installed MCP server in operator-owned configuration, for
+example `~/.config/ky/config.d/files.yaml`:
+
+```yaml
+mcp:
+  servers:
+    files:
+      connection:
+        transport: stdio
+        command: /absolute/path/to/mcp-server-filesystem
+        args: [/absolute/path/to/allowed/workspace]
+        env:
+          EXAMPLE_TOKEN:
+            from_env: MY_SERVER_TOKEN
+```
+
+Use your server's actual command/arguments and environment names; the example
+does not install software or define credentials. Omit `env` when not needed.
+Each mapping has exactly one `value` (literal string) or `from_env` (environment
+variable name). A missing reference makes only that server unavailable. Mappings
+override the inherited child environment; this is not a sandbox or secret
+isolation. Commands execute directly with literal arguments, without an implicit
+shell, in the saved conversation workspace. Relative command paths containing a
+separator resolve from the defining configuration file; bare commands use Ky's
+PATH. No new provider or credential route is selected.
+
+Servers activate on ordinary startup/reopen, not on help, history, model-list or
+effective-config inspection. The existing default-enabled policy applies;
+`mcp.enabled: false` disables all MCP activation, and a server's `enabled: false`
+retains its definition without starting it. Standard protocol negotiation and
+paginated tool discovery produce a startup snapshot. Tools use stable names
+`mcp_<server-slug>_<tool-slug>_<hash>` (ASCII, at most 64 bytes; slugs truncate at
+20 bytes). The hash distinguishes names that sanitize/truncate identically.
+Text and structured results, including `isError`, are JSON in the existing tool
+result, provider continuation and retained history channels. Ky does not elevate
+server instructions or enable sampling, elicitation or custom host hooks.
+
+An unavailable executable, negotiation/discovery failure or missing environment
+reference produces a nonsecret server diagnostic and leaves other work usable.
+Raw child stderr and SDK/protocol error text are deliberately not printed because
+they may include credentials. Server-returned tool content is ordinary retained
+content, not a sanitized diagnostic; trust the configured server accordingly.
+Startup/discovery has a ten-second per-server timeout. Calls have no independent
+time/turn budget: interruption sends standard cancellation. If cancellation is
+stuck writing to an unresponsive process, Ky closes its local pipes after a
+250 ms grace period; ordinary canceled calls leave responsive servers usable.
+Shutdown closes the pipes, allows one second for EOF exit, then sends TERM and,
+250 ms later, KILL before reaping the launcher. Linux/macOS signals target the
+server's dedicated process group, including ordinary launcher children, not just
+its direct PID. Descendants that deliberately detach into another group are not
+managed; other source-build platforms only guarantee direct-child cleanup.
+Cancellation or transport loss can leave an effect unknown: Ky never reconnects
+or automatically replays the call. Intentional resume retains history and the
+existing unknown-tool recovery semantics, not live server state. Tool-list hot
+reload, remote HTTP/OAuth and MCP management commands are not implemented.
+
+### Provider and model selection
 
 Alternatively, define exact models under providers in optional
 [`models.yaml`](docs/public-services.md#provider-owned-models), and set `provider`

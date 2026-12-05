@@ -20,7 +20,7 @@
         src = ./.;
         # Hash of the fixed-output module fetch. contrib/update-vendor-hash
         # rewrites this line; keep it on one line in this exact form.
-        vendorHash = "sha256-6AzSdba/E9TwhjyQKxJEmTtQwpngiX/57q3FjKT3Gsc=";
+        vendorHash = "sha256-FbqZas9wBpzo40F1mhwS0dMq+ppRWn+QBaLaA+RXYKo=";
         subPackages = [ "cmd/ky" "cmd/kyl" ];
         # scripts/publish_unstable_test.go runs git against local repositories.
         nativeCheckInputs = [ pkgs.git ];

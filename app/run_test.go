@@ -100,6 +100,9 @@ func TestConfigurationInspectionOfflineInBothFrontends(t *testing.T) {
 				t.Fatal("offline command initialized compiled extensions")
 				return Extensions{}, nil
 			}
+			// Keep the sentinel launchable: an unset credential reference must
+			// not accidentally make this no-process assertion pass.
+			t.Setenv("ABSENT_KEY", "inspection-only-sentinel")
 			marker := filepath.Join(t.TempDir(), "unwanted-process")
 			fragment := fmt.Sprintf(`mcp:
   servers:

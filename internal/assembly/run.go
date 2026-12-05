@@ -23,6 +23,7 @@ import (
 	"github.com/kybernata/ky/assets"
 	"github.com/kybernata/ky/config"
 	"github.com/kybernata/ky/internal/harness"
+	"github.com/kybernata/ky/internal/mcp"
 )
 
 // Frontend selects internal presentation and its invocation-specific flags.
@@ -346,11 +347,22 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 			return err
 		}
 	}
+	integrations, err := cfg.Integrations()
+	if err != nil {
+		return err
+	}
+	termination := watchTermination(ctx)
+	defer termination.release()
 	e, err := harness.NewEngine(s, harness.Provider{Name: *provider, BaseURL: *base, Model: *model, DisplayName: providerLabel, ModelDisplayName: modelLabel, APIKey: os.Getenv(*keyEnv), MaxTokens: *maxOutput, Client: frontend.Client, UserAgent: name + "/0.1-dev"}, session)
 	if err != nil {
 		return err
 	}
-	defer func() { result = errors.Join(result, e.Close()) }()
+	closeMCP := func() {}
+	defer func() {
+		// Work must join before its tool connections are released.
+		result = errors.Join(result, e.Close())
+		closeMCP()
+	}()
 	e.TerminalStatus = *terminalStatus
 	// Preserve the invoked name (including kyl/xyl and custom symlinks), not
 	// the application asset namespace or a symlink-resolved binary identity.
@@ -377,6 +389,8 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 			}
 		}
 	}
+	mcpTools, closeMCP := mcp.Connect(termination.ctx, integrations.MCP, session.Directory, stderr)
+	extensions.Tools = append(extensions.Tools, mcpTools...)
 	tools, err := toolRegistrations(extensions.Tools)
 	if err != nil {
 		return err
@@ -387,8 +401,6 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 	e.Compose = compose(resolver, settings.SystemPrompt, name, extensions.Compose)
 	// A discovery pair can only be removed by the process that owns it, and a
 	// deferred close runs only if that process is still alive to run it.
-	termination := watchTermination(ctx)
-	defer termination.release()
 	n, err := harness.Listen(e, harness.RuntimeDirectory())
 	if err != nil {
 		if frontend.RequireNative != nil && frontend.RequireNative() {
