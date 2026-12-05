@@ -112,7 +112,7 @@ and `skills.sources` compose by entry with atomic connections/hooks/options/list
 `ky --explain-config` (also `kyl`) shows redacted effective **file** values and
 entry/field origins offline, without opening history or starting integrations.
 This is a [configuration foundation](docs/public-services.md#integration-configuration-foundation),
-not yet an MCP client, skills runtime or executable-hook implementation.
+with [Agent Skills](#agent-skills) support; it is not an executable-hook implementation.
 
 Alternatively, define exact models under providers in optional
 [`models.yaml`](docs/public-services.md#provider-owned-models), and set `provider`
@@ -164,6 +164,32 @@ conversations only; resume retains its saved model unless CLI/environment select
 another. The selected system template is resolved and rendered anew per work run,
 not during help/history or merely reopening a conversation. Scalar configuration
 is fixed for the invocation. See [Application composition](docs/application.md).
+
+### Agent Skills
+
+Both frontends discover [standard Agent Skills](https://agentskills.io/specification) only from configured named sources. There are **no implicit skill directories**. For example, an operator-owned `config.d/skills.yaml` can contain:
+
+```yaml
+skills:
+  sources:
+    research-pack:
+      path: ~/.local/share/research/skills
+    workspace:
+      path: .agents/skills
+  disabled: []
+```
+
+A source can name one skill directory containing `SKILL.md`, or a directory whose immediate children are skill directories. Sources and the global subsystem retain BDS-279's default-enabled composition; `skills.enabled: false`, a source's `enabled: false`, or a skill name in `skills.disabled` disables the corresponding discovery. `~` and `~/` expand to the current account's home; relative source paths resolve against the **saved conversation workspace**, including on resume, not the launch shell's directory. No recursive tree scan, project registration execution, installation or MCP activation occurs.
+
+At execution startup/reopen Ky reads name, description and optional standard metadata from YAML frontmatter, reports malformed/missing sources without hiding valid siblings, and supplies this metadata (not instruction bodies or assets) to the model. Names follow the Agent Skills rules and match their containing directory. Unknown frontmatter fields are ignored, never executed. `compatibility` is descriptive, not a package installer; `allowed-tools` is retained as metadata and does not override Ky's existing trusted-tool policy.
+
+Submit `/skill:inspecting inspect the release files` to load that skill's current instructions explicitly. The model can also call `load_skill` with a discovered `name` and optional `source` when relevant. Duplicate names are reported with every source/path; an unqualified load fails rather than choosing by precedence. Explicitly select with `load_skill`'s `source` argument or submit `/skill:{"name":"inspecting","source":"research-pack"} inspect the release files`. The JSON selector permits arbitrary configured source IDs, including spaces. `//skill:...` stays literal text. An unsuccessful explicit expansion supplies a no-skill-loaded diagnostic to the model and captures the error; it does not install a dependency or stop unrelated work. With skills disabled or no sources configured, no skill tool or expansion is added.
+
+Loaded instructions carry the absolute skill directory. Resolve references such as `references/guide.md`, `scripts/check.sh` and `assets/template.txt` against that base using ordinary tools (absolute `read` paths or explicit `bash` cwd); the conversation cwd and tool permissions do not change. Assets load only when a tool reads/runs them. Missing programs/tools remain visible through ordinary tool errors or inspection, with no provisioning or second permission layer.
+
+Ky retains the original submitted message/receipt and separately captures explicit `skill_expansion` input, source ID/path, defining config contributors, standard metadata, instruction body and SHA-256 of the loaded `SKILL.md`. Model-selected loads retain the same capture in normal tool-result history. Reopening never rereads an old capture or replays a script; new invocations read current files, and compaction summarizes the captured expanded input while preserving original records. Bundled assets themselves are not snapshotted by discovery; their ordinary tool results remain history. Older Ky binaries ignore `skill_expansion` and see the original invocation rather than reproducing the derived input.
+
+The future submitted-input transformation boundary is after admission/host-command routing and before skill expansion. No transformer or mutable hook is implemented here; transformation ordering and combined MCP-backed acceptance belong to their own issues.
 
 ### Office LiteLLM setup
 

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
@@ -22,8 +23,10 @@ import (
 	"github.com/mattn/go-runewidth"
 	"golang.org/x/term"
 
+	"github.com/kybernata/ky/config"
 	"github.com/kybernata/ky/internal/harness"
 	"github.com/kybernata/ky/internal/inline"
+	"github.com/kybernata/ky/internal/skills"
 )
 
 type transport func(*http.Request) (*http.Response, error)
@@ -57,6 +60,93 @@ func await(t *testing.T, condition func() bool) {
 func frame(content string) string {
 	b, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"delta": map[string]string{"content": content}, "finish_reason": nil}}})
 	return "data: " + string(b) + "\n\n"
+}
+
+func TestSkillCaptureStaysOutOfObservedAndReopenedTranscript(t *testing.T) {
+	for _, name := range []string{"inspecting", "missing"} {
+		t.Run(name, func(t *testing.T) {
+			workspace, directory := t.TempDir(), t.TempDir()
+			skillDir := filepath.Join(workspace, "inspecting")
+			if err := os.Mkdir(skillDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte("---\nname: inspecting\ndescription: Inspects a fixture.\n---\nPRIVATE_SKILL_BODY\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			store, err := harness.OpenStore(directory, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			session, err := store.Create(workspace, "fixture")
+			if err != nil {
+				t.Fatal(err)
+			}
+			provider := harness.Provider{BaseURL: "https://fixture.invalid", Model: "fixture", Client: &http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(frame("Observed the request.") + "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")), Header: http.Header{"Content-Type": {"text/event-stream"}}}, nil
+			})}}
+			engine, err := harness.NewEngine(store, provider, session)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				_ = engine.Close()
+				_ = store.Close()
+			}()
+			engine.Skills = skills.Discover(config.SkillsConfig{Enabled: true, Sources: map[string]config.SkillSourceConfig{"fixture": {Enabled: true, Path: workspace}}}, workspace, nil)
+			for _, phase := range []string{"observed", "reopened"} {
+				input := "/skill:" + name + " inspect the fixture\x04"
+				if phase == "reopened" {
+					if err := engine.Close(); err != nil {
+						t.Fatal(err)
+					}
+					if err := store.Close(); err != nil {
+						t.Fatal(err)
+					}
+					store, err = harness.OpenStore(directory, false)
+					if err != nil {
+						t.Fatal(err)
+					}
+					engine, err = harness.NewEngine(store, provider, session)
+					if err != nil {
+						t.Fatal(err)
+					}
+					input = "" // Read retained history without another submission.
+				}
+				var out bytes.Buffer
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				err := inline.Run(ctx, engine, "fixture", strings.NewReader(input), &out, true)
+				cancel()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(out.String(), "Observed the request.") || !strings.Contains(out.String(), "/skill:"+name+" inspect the fixture") || engine.State().LastError != "" {
+					t.Errorf("%s lost ordinary assistant output: %s", phase, &out)
+				}
+				for _, private := range []string{"Record · skill_expansion", "PRIVATE_SKILL_BODY", "message_sequence", skillDir} {
+					if strings.Contains(out.String(), private) {
+						t.Errorf("%s dumped private evidence %q: %s", phase, private, &out)
+					}
+				}
+				found := false
+				records, err := store.History(session.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, record := range records {
+					if record.Kind == "skill_expansion" {
+						var expansion harness.SkillExpansion
+						if err := json.Unmarshal(record.Data, &expansion); err != nil {
+							t.Fatal(err)
+						}
+						found = expansion.Capture != nil && expansion.Capture.Text == "PRIVATE_SKILL_BODY\n" || name == "missing" && expansion.Error != ""
+					}
+				}
+				if !found {
+					t.Errorf("%s lost inspectable raw capture history", phase)
+				}
+			}
+		})
+	}
 }
 
 func TestStatusIsLocalAndLiteralEscapePreservesOtherInput(t *testing.T) {

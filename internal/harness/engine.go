@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kybernata/ky/application"
+	"github.com/kybernata/ky/internal/skills"
 )
 
 // Run phases name what the owner's work loop is doing right now, as observed
@@ -92,7 +93,9 @@ type Engine struct {
 	// Prompt composes current instructions once per run. Nil uses Ky's default.
 	Prompt func(context.Context, string) (string, error)
 	// Compose additionally retains document provenance. It takes precedence over Prompt.
-	Compose            func(context.Context, string) (Composition, error)
+	Compose func(context.Context, string) (Composition, error)
+	// Skills is discovered before work starts; bodies load only on invocation.
+	Skills             *skills.Catalog
 	started            bool
 	extraTools         map[string]ToolRegistration
 	extraDefinitions   []json.RawMessage
@@ -524,7 +527,9 @@ func (e *Engine) includePendingLocked(run string) error {
 			e.queue = append(e.queue, c)
 			continue
 		}
-		if err := e.Store.Include(c, run); err != nil {
+		// Future input transformation belongs before expansion, after admission;
+		// neither stage may rewrite the original command or reroute host commands.
+		if err := e.Store.include(c, run, e.expandSkill(c.Text)); err != nil {
 			e.queue = append(e.queue, pending[index:]...)
 			return err
 		}
@@ -539,6 +544,10 @@ func defaultInstructions(directory string) string {
 // projectMessages repairs the exchange, not the world: missing results remain unknown.
 func projectMessages(records []Record, instructions string) ([]Message, error) {
 	messages := []Message{{Role: "system", Content: instructions}}
+	expansions, err := skillExpansions(records)
+	if err != nil {
+		return nil, err
+	}
 	type toolKey struct{ run, id string }
 	sends := map[toolKey]MessageReference{}
 	for _, record := range records {
@@ -579,6 +588,9 @@ func projectMessages(records []Record, instructions string) ([]Message, error) {
 		var m Message
 		if err := json.Unmarshal(r.Data, &m); err != nil {
 			return nil, err
+		}
+		if expansion, ok := expansions[r.Sequence]; ok && m.Role == "user" {
+			m.Content = expansion.content(m.Content)
 		}
 		if m.Role != "tool" {
 			flush()

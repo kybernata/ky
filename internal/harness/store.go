@@ -442,6 +442,10 @@ func (s *Store) runPrepared(session, run string) (bool, error) {
 
 // Include commits the message and its delivery evidence together.
 func (s *Store) Include(c Command, run string) error {
+	return s.include(c, run, nil)
+}
+
+func (s *Store) include(c Command, run string, expansion *SkillExpansion) error {
 	midRun, err := s.runPrepared(c.Target.Conversation, run)
 	if err != nil {
 		return err
@@ -477,6 +481,10 @@ func (s *Store) Include(c Command, run string) error {
 		if err == nil {
 			_, err = tx.Exec("INSERT INTO records(session,run,kind,data) VALUES(?,?, 'incoming_message',?)", c.Target.Conversation, run, envelope)
 		}
+	}
+	if err == nil && expansion != nil {
+		expansion.Sequence = sequence
+		_, err = tx.Exec("INSERT INTO records(session,run,kind,data) VALUES(?,?, 'skill_expansion',?)", c.Target.Conversation, run, mustJSON(expansion))
 	}
 	if err == nil {
 		_, err = tx.Exec("UPDATE message_details SET history_sequence=? WHERE caller=? AND id=?", sequence, c.Caller, c.ID)

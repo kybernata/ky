@@ -179,7 +179,13 @@ func (e *Engine) capturePrompt(ctx context.Context, run string) (string, error) 
 	if notice := CheckAnchor(e.Session).Notice(); notice != "" {
 		text += "\n\n" + notice
 	}
+	if e.Skills != nil {
+		text += "\n\nAvailable Agent Skills (metadata only). Use load_skill with a name and, for duplicates, an explicit source to load instructions when relevant. Skill-relative assets use the returned directory, not the conversation cwd. Discovery grants no new permissions and provisions no missing capabilities.\n" + string(mustJSON(e.Skills))
+	}
 	record := map[string]any{"text": text, "source": source, "hash": textHash(text)}
+	if e.Skills != nil {
+		record["skills"] = e.Skills
+	}
 	if composition != nil {
 		record["composition"] = composition
 		record["composition_hash"] = textHash(string(mustJSON(composition)))
@@ -802,6 +808,10 @@ func (e *Engine) summarize(ctx context.Context, run string, records []Record, pr
 	var messageRecords []Record
 	var total int
 	protected := snapshot(records) + 1
+	expansions, err := skillExpansions(records)
+	if err != nil {
+		return nil, err
+	}
 	for _, r := range records {
 		if r.Kind != "message" || r.Sequence <= after {
 			continue
@@ -812,6 +822,10 @@ func (e *Engine) summarize(ctx context.Context, run string, records []Record, pr
 		}
 		if m.Role == "user" && r.Sequence > prepared {
 			protected = min(protected, r.Sequence)
+		}
+		if expansion, ok := expansions[r.Sequence]; ok && m.Role == "user" {
+			m.Content = expansion.content(m.Content)
+			r.Data = mustJSON(m) // Summarize and size what the model actually received.
 		}
 		messageRecords = append(messageRecords, r)
 		total += len(r.Data)

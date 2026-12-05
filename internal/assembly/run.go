@@ -365,6 +365,18 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 	// direct route's launch-resolved connection is retained so a model-only
 	// switch on it changes exactly the model.
 	e.ModelSource = modelCatalog{resolver: resolver, settings: ordinary, baseURL: *base, keyEnv: *keyEnv, userAgent: name + "/0.1-dev", client: frontend.Client}
+	e.Skills, err = discoverSkills(cfg, session.Directory)
+	if err != nil {
+		return err
+	}
+	if e.Skills != nil {
+		extensions.Tools = append(extensions.Tools, skillTools(e.Skills)...)
+		for _, diagnostic := range e.Skills.Diagnostics {
+			if _, err := fmt.Fprintln(stderr, name+": skills: "+diagnostic); err != nil {
+				return err
+			}
+		}
+	}
 	tools, err := toolRegistrations(extensions.Tools)
 	if err != nil {
 		return err

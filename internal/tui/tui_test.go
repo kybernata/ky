@@ -4,6 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/color"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,8 +18,85 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/kybernata/ky/config"
 	"github.com/kybernata/ky/internal/harness"
+	"github.com/kybernata/ky/internal/skills"
 )
+
+func TestPeerSkillInvocationRetainsAttributionOnReopen(t *testing.T) {
+	for _, name := range []string{"inspecting", "missing"} {
+		t.Run(name, func(t *testing.T) {
+			workspace, directory := t.TempDir(), t.TempDir()
+			skillDir := filepath.Join(workspace, "inspecting")
+			if err := os.Mkdir(skillDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte("---\nname: inspecting\ndescription: Inspects a fixture.\n---\nPRIVATE_SKILL_BODY\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			store, err := harness.OpenStore(directory, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			session, err := store.Create(workspace, "fixture")
+			if err != nil {
+				t.Fatal(err)
+			}
+			provider := harness.Provider{BaseURL: "https://fixture.invalid", Model: "fixture", Client: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("data: {\"choices\":[{\"delta\":{\"content\":\"Observed the peer request.\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")), Header: http.Header{"Content-Type": {"text/event-stream"}}}, nil
+			})}}
+			engine, err := harness.NewEngine(store, provider, session)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				_ = engine.Close()
+				_ = store.Close()
+			}()
+			engine.Skills = skills.Discover(config.SkillsConfig{Enabled: true, Sources: map[string]config.SkillSourceConfig{"fixture": {Enabled: true, Path: workspace}}}, workspace, nil)
+			text := "/skill:" + name + " inspect the fixture"
+			if _, err := engine.Execute(harness.Command{Caller: "ky:peer-review", ID: "peer-skill", Target: engine.Target, Kind: "message", Text: text, Source: &harness.Source{Kind: "ky_agent", Target: harness.Target{Store: "peer-store", Conversation: "peer-chat", Execution: "peer-execution"}}}); err != nil {
+				t.Fatal(err)
+			}
+			deadline := time.Now().Add(5 * time.Second)
+			for engine.State().Active && time.Now().Before(deadline) {
+				time.Sleep(time.Millisecond)
+			}
+			if state := engine.State(); state.Active || state.LastError != "" {
+				t.Fatalf("peer invocation did not settle: %+v", state)
+			}
+			for _, phase := range []string{"observed", "reopened"} {
+				if phase == "reopened" {
+					if err := engine.Close(); err != nil {
+						t.Fatal(err)
+					}
+					if err := store.Close(); err != nil {
+						t.Fatal(err)
+					}
+					store, err = harness.OpenStore(directory, false)
+					if err != nil {
+						t.Fatal(err)
+					}
+					engine, err = harness.NewEngine(store, provider, session)
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				m := model{engine: engine, draft: newDraft(true), view: viewport.New(viewport.WithWidth(120), viewport.WithHeight(20)), width: 120, termH: 30, follow: true}
+				m.refresh()
+				view := ansi.Strip(m.View().Content)
+				if !strings.Contains(view, "peer message · ky:peer-review") || !strings.Contains(view, text) {
+					t.Errorf("%s lost peer attribution or original invocation:\n%s", phase, view)
+				}
+				for _, private := range []string{harness.PeerEnvelopePrefix, "peer-execution", "PRIVATE_SKILL_BODY", "skill_expansion"} {
+					if strings.Contains(view, private) {
+						t.Errorf("%s leaked %q into peer history:\n%s", phase, private, view)
+					}
+				}
+			}
+		})
+	}
+}
 
 func TestProviderFooterWithoutResumeMessage(t *testing.T) {
 	s, err := harness.OpenStore(t.TempDir(), false)
