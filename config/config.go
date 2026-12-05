@@ -18,23 +18,34 @@ type Origin struct {
 	Path   string `json:"path"`
 }
 
-// Config retains unknown/private sections and per-key provenance. Merging is
-// shallow: a user mapping replaces the entire matching top-level default value.
+// Config retains unknown/private sections and provenance. Existing settings
+// replace top-level values; integration registries compose by named entry.
 type Config struct {
 	values  map[string]*yaml.Node
 	origins map[string]Origin
+	chains  map[string][]Origin
 }
 
-// Load reads config.default.yaml from non-user layers and optional config.yaml
-// from the user tree. Defaults are required; no files are installed or written.
+// Load reads config.default.yaml, lexical user config.d/*.yaml, then config.yaml.
+// It validates integration configuration offline, without resolving credentials
+// or starting integrations. Defaults are required; no files are written.
 func Load(resolver *asset.Resolver) (*Config, error) {
 	defaults, err := resolver.ReadDefault("config.default.yaml")
 	if err != nil {
 		return nil, err
 	}
-	c := &Config{values: map[string]*yaml.Node{}, origins: map[string]Origin{}}
+	c := &Config{values: map[string]*yaml.Node{}, origins: map[string]Origin{}, chains: map[string][]Origin{}}
 	if err := c.merge(defaults); err != nil {
 		return nil, err
+	}
+	fragments, err := resolver.ReadOverrides("config.d")
+	if err != nil {
+		return nil, err
+	}
+	for _, fragment := range fragments {
+		if err := c.merge(fragment); err != nil {
+			return nil, err
+		}
 	}
 	override, found, err := resolver.ReadOverride("config.yaml")
 	if err != nil {
@@ -44,6 +55,10 @@ func Load(resolver *asset.Resolver) (*Config, error) {
 		if err := c.merge(override); err != nil {
 			return nil, err
 		}
+	}
+	c.integrationDefaults()
+	if err := c.validateIntegrations(); err != nil {
+		return nil, err
 	}
 	return c, nil
 }
@@ -55,7 +70,8 @@ func (c *Config) merge(a asset.Asset) error {
 		if errors.Is(err, io.EOF) {
 			return nil // An empty user file changes no defaults.
 		}
-		return fmt.Errorf("config %s %s: %w", a.Source, a.Path, err)
+		// Parser errors can quote anchors, tags, or other credential-bearing input.
+		return fmt.Errorf("config %s %s: invalid YAML syntax", a.Source, a.Path)
 	}
 	var extra yaml.Node
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
@@ -68,17 +84,47 @@ func (c *Config) merge(a asset.Asset) error {
 	// Decode once to reject duplicate keys, including those in private sections.
 	var checked map[string]any
 	if err := root.Decode(&checked); err != nil {
-		return fmt.Errorf("config %s %s: %w", a.Source, a.Path, err)
+		return yamlValueError(root, nil, Origin{Source: a.Source, Path: a.Path})
 	}
 	for i := 0; i < len(root.Content); i += 2 {
 		key, value := root.Content[i], root.Content[i+1]
 		if key.Tag != "!!str" || key.Value == "<<" {
 			return fmt.Errorf("config %s %s: top-level keys must be strings, without YAML merge keys", a.Source, a.Path)
 		}
-		c.values[key.Value] = value
-		c.origins[key.Value] = Origin{Source: a.Source, Path: a.Path}
+		origin := Origin{Source: a.Source, Path: a.Path}
+		if typ, ok := integrationTypes[key.Value]; ok {
+			if err := validateShape(value, typ, []string{key.Value}, origin); err != nil {
+				return err
+			}
+		}
+		c.values[key.Value] = c.overlay(c.values[key.Value], value, []string{key.Value}, origin)
+		c.origins[key.Value] = origin
 	}
 	return nil
+}
+
+// yamlValueError locates a failed decode without forwarding value-bearing YAML
+// errors. Only the failure path is inspected; successful loads decode once.
+func yamlValueError(n *yaml.Node, path []string, origin Origin) error {
+	for i, child := range n.Content {
+		var childPath []string
+		switch n.Kind {
+		case yaml.MappingNode:
+			if i%2 == 0 || n.Content[i-1].Tag != "!!str" {
+				continue
+			}
+			childPath = appendPath(path, n.Content[i-1].Value)
+		case yaml.SequenceNode:
+			childPath = appendPath(path, fmt.Sprint(i))
+		default:
+			continue
+		}
+		var checked any
+		if err := child.Decode(&checked); err != nil {
+			return yamlValueError(child, childPath, origin)
+		}
+	}
+	return configError(path, origin, fmt.Sprintf("invalid YAML value or duplicate mapping keys (line %d, column %d)", n.Line, n.Column))
 }
 
 // Origin reports whether a key came from user configuration or a default layer.

@@ -20,6 +20,7 @@ import (
 	"github.com/kybernata/ky/assets"
 	"github.com/kybernata/ky/internal/assembly"
 	"github.com/kybernata/ky/internal/harness"
+	"github.com/kybernata/ky/lean"
 )
 
 func run(ctx context.Context, args []string, spec Spec, terminal func(context.Context, *harness.Engine, string) error, client *http.Client) error {
@@ -84,6 +85,96 @@ func TestResumeDiagnosticsSurroundFrontend(t *testing.T) {
 		if !errors.Is(err, frontendError) || stderr.String() != start+"\nFRONTEND\n"+exit {
 			t.Fatalf("%s: missing shutdown notice or frontend error: %s, %v", mode, stderr.String(), err)
 		}
+	}
+}
+
+func TestConfigurationInspectionOfflineInBothFrontends(t *testing.T) {
+	for _, frontend := range []string{"full", "lean"} {
+		t.Run(frontend, func(t *testing.T) {
+			spec := applicationSpec(t)
+			state := filepath.Join(t.TempDir(), "unused-state")
+			t.Setenv("XDG_STATE_HOME", state)
+			var out, stderr bytes.Buffer
+			spec.Stdout, spec.Stderr = &out, &stderr
+			spec.Extend = func(Services) (Extensions, error) {
+				t.Fatal("offline command initialized compiled extensions")
+				return Extensions{}, nil
+			}
+			marker := filepath.Join(t.TempDir(), "unwanted-process")
+			fragment := fmt.Sprintf(`mcp:
+  servers:
+    sentinel:
+      connection: {transport: stdio, command: /bin/sh, args: ['-c', 'touch %s'], env: {KEY: {from_env: ABSENT_KEY}}}
+extensions:
+  sentinel:
+    connection: {transport: stdio, command: /bin/sh, args: ['-c', 'touch %s']}
+skills: {sources: {missing: {path: /does-not-exist}}}
+`, marker, marker)
+			configDir := filepath.Join(spec.Assets.ConfigHome, "xy")
+			writeFile(t, filepath.Join(configDir, "config.d", "sentinel.yaml"), fragment)
+			invoke := func(args ...string) error {
+				out.Reset()
+				if frontend == "lean" {
+					return lean.Run(context.Background(), args, spec, strings.NewReader(""))
+				}
+				return Run(context.Background(), args, spec)
+			}
+			if err := invoke("--explain-config"); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out.String(), "sentinel.yaml") || !strings.Contains(out.String(), "ABSENT_KEY") || strings.Contains(out.String(), "touch ") {
+				t.Fatalf("missing provenance/reference or unredacted args: %s", out.String())
+			}
+			if _, err := os.Stat(state); !os.IsNotExist(err) {
+				t.Fatalf("inspection created a store: %v", err)
+			}
+			for _, tc := range []struct{ text, path, secret string }{
+				{`extensions: {x: {enabled: false, connection: {transport: stdio, command: x, env: {TOKEN: {value: !!bool literal-secret}}}}}`, "extensions.x.connection.env.TOKEN.value", "literal-secret"},
+				{`extensions: {x: {enabled: false, options: {token: !!int options-secret}}}`, "extensions.x.options.[REDACTED]", "options-secret"},
+				{`extensions: {x: {enabled: false, options: {tokens: {option-key-secret: !!int invalid}}}}`, "extensions.x.options.[REDACTED]", "option-key-secret"},
+				{`private: {credentials: {private-key-secret: !!int invalid}}`, "private.[REDACTED]", "private-key-secret"},
+				{`company: {profiles: [{company-key-secret: !!int invalid}]}`, "company.[REDACTED]", "company-key-secret"},
+				{`extensions: {x: {enabled: false, connection: {transport: stdio, command: x, env: {TOKEN: {value: {env-key-secret: !!int invalid}}}}}}`, "extensions.x.connection.env.TOKEN.value.[REDACTED]", "env-key-secret"},
+				{`extensions: {x: {enabled: false, connection: {transport: stdio, command: x, args: [{arg-key-secret: !!int invalid}]}}}`, "extensions.x.connection.args.[REDACTED]", "arg-key-secret"},
+				{`extensions: {x: {enabled: false, options: {token: *anchor-secret}}}`, "", "anchor-secret"},
+				{`extensions: {x: {enabled: false, options: {token: first-secret, token: second-secret}}}`, "extensions.x.options", "secret"},
+			} {
+				writeFile(t, filepath.Join(configDir, "config.d", "sentinel.yaml"), tc.text)
+				err := invoke("--explain-config")
+				diagnostic := fmt.Sprint(err) + out.String() + stderr.String()
+				if err == nil || !strings.Contains(diagnostic, "sentinel.yaml") || !strings.Contains(diagnostic, tc.path) || strings.Contains(diagnostic, tc.secret) {
+					t.Errorf("inspection failure must identify source/key without values: %s", diagnostic)
+				}
+				if tc.path != "" && (!strings.Contains(diagnostic, "line ") || !strings.Contains(diagnostic, "column ")) {
+					t.Errorf("malformed value must retain its node location: %s", diagnostic)
+				}
+			}
+			// Help and history must still work with broken integration configuration.
+			writeFile(t, filepath.Join(configDir, "config.d", "sentinel.yaml"), "mcp: [broken")
+			if err := invoke("--help"); err != nil {
+				t.Fatal(err)
+			}
+			store := t.TempDir()
+			s, err := harness.OpenStore(store, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			conversation, err := s.Create("/saved/workspace", "saved-model")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range [][]string{{"--list", "--store", store}, {"--history", conversation.ID, "--store", store}, {"retained-history", "--store", store}} {
+				if err := invoke(args...); err != nil {
+					t.Fatalf("offline history path %v read broken config: %v", args, err)
+				}
+			}
+			if _, err := os.Stat(marker); !os.IsNotExist(err) {
+				t.Fatalf("offline path launched an integration: %v", err)
+			}
+		})
 	}
 }
 

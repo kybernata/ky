@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ky configuration overlay",
+  "description": "Use for config.yaml and config.d/*.yaml. Complete is for the composed document, not an individual file. Runtime also rejects duplicate YAML keys and validates source context.",
+  "$ref": "#/$defs/Overlay",
+  "$defs": {
+    "Enabled": {"type": "boolean", "default": true},
+    "Names": {"type": "string", "pattern": "\\S", "not": {"const": "<<"}},
+    "Environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "value": {"type": "string"},
+        "from_env": {"type": "string", "pattern": "\\S", "not": {"pattern": "[=\u0000]"}}
+      },
+      "oneOf": [{"required": ["value"]}, {"required": ["from_env"]}]
+    },
+    "Connection": {
+      "type": "object",
+      "description": "Atomic replacement. Configuration only; no process is launched by loading or inspection. Remote transports/auth are deferred.",
+      "additionalProperties": false,
+      "required": ["transport", "command"],
+      "properties": {
+        "transport": {"type": "string", "const": "stdio"},
+        "command": {"type": "string", "pattern": "\\S"},
+        "args": {"type": "array", "items": {"type": "string"}},
+        "env": {"type": "object", "propertyNames": {"$ref": "#/$defs/Names"}, "additionalProperties": {"$ref": "#/$defs/Environment"}}
+      }
+    },
+    "TransformHook": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "order": {"type": "integer"},
+        "timeout_ms": {"type": "integer", "minimum": 1},
+        "on_error": {"type": "string", "const": "reject_submission"}
+      }
+    },
+    "Hooks": {
+      "type": "object",
+      "description": "Atomic replacement. Names are reserved configuration, not a claim that executable hooks run yet. No timeout/error defaults are applied here.",
+      "additionalProperties": false,
+      "properties": {
+        "subscriptions": {"type": "array", "items": {"type": "string", "const": "execution.state"}},
+        "interceptors": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"input.transform": {"$ref": "#/$defs/TransformHook"}}
+        }
+      }
+    },
+    "Server": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"$ref": "#/$defs/Enabled"},
+        "connection": {"$ref": "#/$defs/Connection"}
+      }
+    },
+    "Extension": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"$ref": "#/$defs/Enabled"},
+        "connection": {"$ref": "#/$defs/Connection"},
+        "hooks": {"$ref": "#/$defs/Hooks"},
+        "options": {"type": "object", "description": "Atomic replacement; values are validated by the extension owner."}
+      }
+    },
+    "SkillSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"$ref": "#/$defs/Enabled"},
+        "path": {"type": "string"}
+      }
+    },
+    "MCP": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"$ref": "#/$defs/Enabled"},
+        "servers": {"type": "object", "propertyNames": {"$ref": "#/$defs/Names"}, "additionalProperties": {"$ref": "#/$defs/Server"}}
+      }
+    },
+    "Skills": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"$ref": "#/$defs/Enabled"},
+        "sources": {"type": "object", "propertyNames": {"$ref": "#/$defs/Names"}, "additionalProperties": {"$ref": "#/$defs/SkillSource"}},
+        "disabled": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "Overlay": {
+      "type": "object",
+      "description": "Existing common and arbitrary private settings keep their own contracts; only the new integration sections are described here.",
+      "properties": {
+        "mcp": {"$ref": "#/$defs/MCP"},
+        "extensions": {"type": "object", "propertyNames": {"$ref": "#/$defs/Names"}, "additionalProperties": {"$ref": "#/$defs/Extension"}},
+        "skills": {"$ref": "#/$defs/Skills"}
+      }
+    },
+    "Disabled": {"required": ["enabled"], "properties": {"enabled": {"const": false}}},
+    "ActiveConnection": {"if": {"not": {"$ref": "#/$defs/Disabled"}}, "then": {"required": ["connection"]}},
+    "Complete": {
+      "allOf": [
+        {"$ref": "#/$defs/Overlay"},
+        {"properties": {
+          "mcp": {"if": {"not": {"$ref": "#/$defs/Disabled"}}, "then": {"properties": {"servers": {"additionalProperties": {"$ref": "#/$defs/ActiveConnection"}}}}},
+          "extensions": {"additionalProperties": {"$ref": "#/$defs/ActiveConnection"}},
+          "skills": {"if": {"not": {"$ref": "#/$defs/Disabled"}}, "then": {"properties": {"sources": {"additionalProperties": {"if": {"not": {"$ref": "#/$defs/Disabled"}}, "then": {"required": ["path"], "properties": {"path": {"pattern": "\\S"}}}}}}}}
+        }}
+      ]
+    }
+  }
+}

@@ -87,6 +87,7 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 	history := flags.String("history", "", "read a saved conversation's records as JSON; no model call")
 	listModels := flags.Bool("list-models", false, "list configured provider/model definitions as JSON; offline, no history store")
 	printExample := flags.Bool("print-models-example", false, "print a commented models.yaml starting catalog and exit; offline, no keys, no history store")
+	explainConfig := flags.Bool("explain-config", false, "print redacted effective file configuration with provenance; offline, no history store")
 	herdr := flags.Bool("herdr", true, "legacy Herdr switch; automatic in Herdr, false disables reporting")
 	terminalStatus := flags.Bool("terminal-status", true, "emit OSC 7501 program status on foreground terminal output; false disables (not headless or redirected output)")
 	provider := flags.String("provider", os.Getenv(prefix+"PROVIDER"), "provider key in models.yaml; empty selects a direct connection")
@@ -115,6 +116,20 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 	}
 	if *ephemeral && (*resume != "" || *list || *history != "") {
 		return errors.New("saved conversation operations cannot use --ephemeral")
+	}
+	if *explainConfig {
+		resolver, err := asset.New(spec.Assets)
+		if err != nil {
+			return err
+		}
+		cfg, err := config.Load(resolver)
+		if err != nil {
+			return err
+		}
+		if _, err := cfg.Settings(); err != nil {
+			return err
+		}
+		return cfg.Explain(out)
 	}
 	if *listModels {
 		resolver, err := asset.New(spec.Assets)

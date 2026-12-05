@@ -123,3 +123,39 @@ func TestInvalidNamesAndNoInstallation(t *testing.T) {
 		t.Fatalf("resolver installed a user directory: %v", err)
 	}
 }
+
+func TestUserFragmentSelection(t *testing.T) {
+	home, share := t.TempDir(), t.TempDir()
+	put(t, home, "ky/config.d/00-other.yaml", "not xy")
+	put(t, share, "config.d/00-installed.yaml", "not user")
+	r, err := asset.New(asset.Options{Name: "xy", ConfigHome: home, ShareDir: share})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fragments, err := r.ReadOverrides("config.d"); err != nil || len(fragments) != 0 {
+		t.Fatalf("read another namespace/tier: %+v %v", fragments, err)
+	}
+	put(t, home, "xy/config.d/90-last.yaml", "last")
+	put(t, home, "xy/config.d/10-first.yaml", "first")
+	put(t, home, "xy/config.d/ignored.yml", "ignored")
+	put(t, home, "xy/config.d/nested/ignored.yaml", "ignored")
+	fragments, err := r.ReadOverrides("config.d")
+	if err != nil || len(fragments) != 2 || string(fragments[0].Bytes) != "first" || string(fragments[1].Bytes) != "last" || fragments[0].Source != "user" {
+		t.Fatalf("fragment selection/order = %+v %v", fragments, err)
+	}
+	if err := os.Symlink("missing", filepath.Join(home, "xy/config.d/20-broken.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ReadOverrides("config.d"); err == nil || !strings.Contains(err.Error(), "20-broken.yaml") {
+		t.Fatalf("silently skipped selected broken file: %v", err)
+	}
+	if err := os.Symlink("missing", filepath.Join(home, "xy/broken.d")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.ReadOverrides("broken.d"); err == nil || !strings.Contains(err.Error(), "broken.d") {
+		t.Fatalf("silently skipped selected broken directory: %v", err)
+	}
+	if _, err := r.ReadOverrides("../ky/config.d"); !errors.Is(err, fs.ErrInvalid) {
+		t.Fatalf("accepted traversal: %v", err)
+	}
+}

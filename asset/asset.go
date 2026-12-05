@@ -96,6 +96,40 @@ func (r *Resolver) ReadOverride(name string) (Asset, bool, error) {
 	return readDisk(r.user, name, "user")
 }
 
+// ReadOverrides reads direct *.yaml children of a user directory in lexical
+// order. Only an absent directory is ignored; selected unreadable files fail.
+// Installed/embedded directories and other application namespaces are not read.
+func (r *Resolver) ReadOverrides(directory string) ([]Asset, error) {
+	if err := validName(directory); err != nil {
+		return nil, err
+	}
+	path := filepath.Join(r.user, directory)
+	entries, err := os.ReadDir(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, statErr := os.Lstat(path); errors.Is(statErr, fs.ErrNotExist) {
+			return nil, nil
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("asset user %s: %w", path, err)
+	}
+	var result []Asset
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".yaml") {
+			continue
+		}
+		a, found, err := r.ReadOverride(directory + "/" + entry.Name())
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			return nil, &fs.PathError{Op: "read", Path: filepath.Join(path, entry.Name()), Err: fs.ErrNotExist}
+		}
+		result = append(result, a)
+	}
+	return result, nil
+}
+
 // ReadDefault bypasses user overrides, reading installed then embedded defaults.
 func (r *Resolver) ReadDefault(name string) (Asset, error) {
 	if err := validName(name); err != nil {

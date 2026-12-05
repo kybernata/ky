@@ -106,6 +106,14 @@ Optional `$XDG_CONFIG_HOME/ky/config.yaml` (normally `~/.config/ky/config.yaml`
 on Linux) can supply `provider`, `base_url`, `model`, `key_env`, `max_output`, `messaging_port`
 and `system_prompt`, plus [per-model budgets](docs/public-services.md#per-model-budgets).
 
+Operator-owned `config.d/*.yaml` files load lexically before `config.yaml`.
+Existing settings still replace top-level values; new `mcp.servers`, `extensions`
+and `skills.sources` compose by entry with atomic connections/hooks/options/lists.
+`ky --explain-config` (also `kyl`) shows redacted effective **file** values and
+entry/field origins offline, without opening history or starting integrations.
+This is a [configuration foundation](docs/public-services.md#integration-configuration-foundation),
+not yet an MCP client, skills runtime or executable-hook implementation.
+
 Alternatively, define exact models under providers in optional
 [`models.yaml`](docs/public-services.md#provider-owned-models), and set `provider`
 and `model` in `config.yaml`. `--provider acme-openai --model Aboleth` selects a
