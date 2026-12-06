@@ -22,6 +22,7 @@ import (
 	"github.com/kybernata/ky/asset"
 	"github.com/kybernata/ky/assets"
 	"github.com/kybernata/ky/config"
+	"github.com/kybernata/ky/internal/extension"
 	"github.com/kybernata/ky/internal/harness"
 	"github.com/kybernata/ky/internal/mcp"
 )
@@ -433,6 +434,7 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 		}
 		plugins = kept
 	}
+	plugins = append(plugins, extension.Plugins(integrations.Extensions)...)
 	stopPlugins, err := startPlugins(termination.ctx, e, application.Execution{
 		Application: name,
 		Target:      application.Target{Store: e.Target.Store, Conversation: e.Target.Conversation, Execution: e.Target.Execution},

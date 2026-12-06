@@ -45,8 +45,9 @@ make race
 
 Independent branded applications can call `app.Run(ctx, args, spec)` to use the
 same runtime and TUI with their own assets, company context and private tools.
-The engine and store stay internal; there is no second loop or runtime plugin
-loader. See [Application composition](docs/application.md) and the complete
+The engine and store stay internal; there is no second loop or dynamic Go
+plugin loader. Separately configured executables can use the passive observation
+binding below. See [Application composition](docs/application.md) and the complete
 [reference Xy client](examples/xy/main.go). The reusable `asset`, `assets` and
 `config` services remain usable independently; [Public services](docs/public-services.md)
 documents their resolution and merge contracts.
@@ -113,7 +114,9 @@ and `skills.sources` compose by entry with atomic connections/hooks/options/list
 entry/field origins offline, without opening history or starting integrations.
 See the [configuration foundation](docs/public-services.md#integration-configuration-foundation).
 Configured standalone stdio MCP tools and [Agent Skills](#agent-skills) are
-available in both frontends; executable hooks are not implemented.
+available in both frontends. [Executable observation extensions](docs/executable-extensions.md)
+adapt the existing sampled metadata feed through a separately negotiated Ky
+stdio protocol; they do not expose tools, intercept input or control execution.
 
 ### Local MCP tools
 

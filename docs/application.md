@@ -7,7 +7,8 @@ app.Spec{})`. A branded client supplies `Spec.Assets` and optionally `Spec.Exten
 original `app` type names remain aliases, and `app.Run` remains the full-interface
 entry point. Existing Xy clients need no source changes. The engine, store,
 provider loop, compaction and frontend implementations stay internal. There is
-no runtime plugin loader or second scheduling loop.
+no dynamic Go plugin loader or second scheduling loop. Configured executable
+observers use a separate passive binding described below.
 
 `github.com/kybernata/ky/lean` exposes
 `Run(ctx context.Context, args []string, spec application.Spec, input io.Reader) error`.
@@ -225,10 +226,11 @@ best-effort resource cleanup, not a final engine-settlement event. Crashes canno
 run it. Start, Run and Close must cooperate with cancellation: in-process Go
 code cannot be forcibly stopped or isolated from memory, secrets or panics.
 
-This surface supplies no mutation/control authority, prompt/tool payloads,
-interception hooks, installation manager or executable protocol. A future
-executable binding can adapt these detached facts and lifetime rules without
-exposing the engine/store graph. Compiled applications pin a compatible Ky Go
+This compiled surface supplies no mutation/control authority, prompt/tool
+payloads, interception hooks or installation manager. The separately negotiated
+[executable binding](executable-extensions.md) adapts these detached facts and
+lifetime rules without exposing the engine/store graph or changing this API.
+Compiled applications pin a compatible Ky Go
 module revision and rebuild. See [`extensions/herdr`](../extensions/herdr/herdr.go)
 for a complete consumer using only this public boundary, and
 [Herdr presence](../README.md#herdr-agent-presence) for automatic activation.

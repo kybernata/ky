@@ -83,9 +83,11 @@ func TestMCPToolsContinueProviderAndRetainHistory(t *testing.T) {
 			if tc.name == "published-filesystem" {
 				args = append(args, directory)
 			}
+			observer, observerCapture, _ := observerConfig(t, "capture")
 			configuration, err := yaml.Marshal(map[string]any{
-				"mcp":    map[string]any{"servers": map[string]any{"files": map[string]any{"connection": map[string]any{"transport": "stdio", "command": tc.command, "args": args, "env": tc.env}}}},
-				"skills": map[string]any{"sources": map[string]any{"coexistence": map[string]any{"path": skillRoot}}},
+				"mcp":        map[string]any{"servers": map[string]any{"files": map[string]any{"connection": map[string]any{"transport": "stdio", "command": tc.command, "args": args, "env": tc.env}}}},
+				"skills":     map[string]any{"sources": map[string]any{"coexistence": map[string]any{"path": skillRoot}}},
+				"extensions": map[string]any{"observer": observer},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -148,6 +150,9 @@ func TestMCPToolsContinueProviderAndRetainHistory(t *testing.T) {
 			spec := application.Spec{Assets: asset.Options{ConfigHome: configHome}, Stdout: io.Discard, Stderr: &diagnostics}
 			err = Run(ctx, []string{"--store", store, "--base-url=https://fixture.invalid/v1", "--model=fixture", "--key-env="}, spec, Frontend{Client: client, Run: func(ctx context.Context, e *harness.Engine, _ string) error {
 				conversation = e.Session.ID
+				if err := awaitObserver(ctx, observerCapture, e.Target); err != nil {
+					return fmt.Errorf("configured observer did not receive native target: %w", err)
+				}
 				if _, err := e.Execute(harness.Command{Caller: "test", ID: "mcp", Target: e.Target, Kind: "message", Text: "Read the fixture file"}); err != nil {
 					return err
 				}
@@ -176,11 +181,11 @@ func TestMCPToolsContinueProviderAndRetainHistory(t *testing.T) {
 			}
 			// Reopen starts a new connection, not another inference request or
 			// a replay of the retained MCP tool call.
-			if err := Run(ctx, []string{"--store", store, "--resume", conversation, "--base-url=https://fixture.invalid/v1", "--key-env="}, spec, Frontend{Client: client, Run: func(_ context.Context, e *harness.Engine, _ string) error {
+			if err := Run(ctx, []string{"--store", store, "--resume", conversation, "--base-url=https://fixture.invalid/v1", "--key-env="}, spec, Frontend{Client: client, Run: func(ctx context.Context, e *harness.Engine, _ string) error {
 				if e.State().Active {
 					return fmt.Errorf("reopen started work")
 				}
-				return nil
+				return awaitObserver(ctx, observerCapture, e.Target)
 			}}); err != nil || requests != 2 {
 				t.Fatalf("reopen inferred/replayed: %v, requests %d", err, requests)
 			}

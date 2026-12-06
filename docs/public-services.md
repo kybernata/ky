@@ -171,9 +171,12 @@ referenced credentials are not offline parsing failures.
 
 `hooks` accepts `subscriptions: [execution.state]` and an `interceptors` mapping
 with `input.transform` (`order` integer, optional positive `timeout_ms`, optional
-`on_error: reject_submission`). It replaces as a unit. These are reserved config
-shapes, not implemented capabilities; no hook timeout/error defaults are chosen
-here. Arbitrary extension settings go under `options`.
+`on_error: reject_submission`). It replaces as a unit. The shared runtime now
+implements only the [execution.state subscription](executable-extensions.md).
+Interceptors remain a reserved config shape: an active registration requesting
+one is reported unavailable without launching it, never silently treated as a
+successful transformation. No hook timeout/error defaults are chosen here.
+Arbitrary extension settings go under `options`.
 
 Paths remain literal in the public snapshot. Future consumers expand `~/` using
 the account home, resolve relative skill paths against the saved conversation
