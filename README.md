@@ -114,9 +114,11 @@ and `skills.sources` compose by entry with atomic connections/hooks/options/list
 entry/field origins offline, without opening history or starting integrations.
 See the [configuration foundation](docs/public-services.md#integration-configuration-foundation).
 Configured standalone stdio MCP tools and [Agent Skills](#agent-skills) are
-available in both frontends. [Executable observation extensions](docs/executable-extensions.md)
+available in both frontends. [Executable extensions](docs/executable-extensions.md)
 adapt the existing sampled metadata feed through a separately negotiated Ky
-stdio protocol; they do not expose tools, intercept input or control execution.
+stdio protocol. An explicitly configured `input.transform` interceptor can also
+derive submitted text before Skills expansion; it exposes no tools or general
+execution control. Passive observation remains nonblocking.
 
 ### Local MCP tools
 
@@ -253,7 +255,7 @@ Loaded instructions carry the absolute skill directory. Resolve references such 
 
 Ky retains the original submitted message/receipt and separately captures explicit `skill_expansion` input, source ID/path, defining config contributors, standard metadata, instruction body and SHA-256 of the loaded `SKILL.md`. Model-selected loads retain the same capture in normal tool-result history. Reopening never rereads an old capture or replays a script; new invocations read current files, and compaction summarizes the captured expanded input while preserving original records. Bundled assets themselves are not snapshotted by discovery; their ordinary tool results remain history. Older Ky binaries ignore `skill_expansion` and see the original invocation rather than reproducing the derived input.
 
-The future submitted-input transformation boundary is after admission/host-command routing and before skill expansion. No transformer or mutable hook is implemented here; transformation ordering and combined MCP-backed acceptance belong to their own issues.
+Optional [submitted-input transformation](docs/executable-extensions.md#submitted-input-transformation) runs after admission/host-command routing and before skill expansion. Effective text selects the skill; original text, each transform and loaded-skill provenance remain immutable history. No transformed text is rerouted as a host command.
 
 ### Office LiteLLM setup
 

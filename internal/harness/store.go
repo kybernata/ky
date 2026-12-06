@@ -81,6 +81,7 @@ type Command struct {
 	Integration *IntegrationContext `json:"integration_context,omitempty"`
 	wait        string
 	peer        bool
+	origin      string // Host admission surface, never a caller-supplied claim.
 }
 
 // Receipt separates native admission from model-input inclusion.
@@ -442,10 +443,10 @@ func (s *Store) runPrepared(session, run string) (bool, error) {
 
 // Include commits the message and its delivery evidence together.
 func (s *Store) Include(c Command, run string) error {
-	return s.include(c, run, nil)
+	return s.include(c, run, nil, nil)
 }
 
-func (s *Store) include(c Command, run string, expansion *SkillExpansion) error {
+func (s *Store) include(c Command, run string, expansion *SkillExpansion, input *InputTransform) error {
 	midRun, err := s.runPrepared(c.Target.Conversation, run)
 	if err != nil {
 		return err
@@ -486,6 +487,10 @@ func (s *Store) include(c Command, run string, expansion *SkillExpansion) error 
 		expansion.Sequence = sequence
 		_, err = tx.Exec("INSERT INTO records(session,run,kind,data) VALUES(?,?, 'skill_expansion',?)", c.Target.Conversation, run, mustJSON(expansion))
 	}
+	if err == nil && input != nil {
+		input.Sequence = sequence
+		_, err = tx.Exec("INSERT INTO records(session,run,kind,data) VALUES(?,?, 'input_transform',?)", c.Target.Conversation, run, mustJSON(input))
+	}
 	if err == nil {
 		_, err = tx.Exec("UPDATE message_details SET history_sequence=? WHERE caller=? AND id=?", sequence, c.Caller, c.ID)
 	}
@@ -509,5 +514,6 @@ func sameCommand(a, b Command) bool {
 	a, b = normalize(a), normalize(b)
 	a.wait, b.wait = "", ""
 	a.peer, b.peer = false, false
+	a.origin, b.origin = "", ""
 	return reflect.DeepEqual(a, b)
 }

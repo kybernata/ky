@@ -400,6 +400,14 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 		return err
 	}
 	e.Compose = compose(resolver, settings.SystemPrompt, name, extensions.Compose)
+	extensionSources := map[string]string{}
+	for id := range integrations.Extensions {
+		for _, origin := range cfg.Contributors("extensions", id, "hooks") {
+			extensionSources[id] = origin.Path
+		}
+	}
+	executableExtensions := extension.New(integrations.Extensions, extensionSources)
+	e.Transform = executableExtensions.Transform()
 	// A discovery pair can only be removed by the process that owns it, and a
 	// deferred close runs only if that process is still alive to run it.
 	n, err := harness.Listen(e, harness.RuntimeDirectory())
@@ -434,7 +442,7 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 		}
 		plugins = kept
 	}
-	plugins = append(plugins, extension.Plugins(integrations.Extensions)...)
+	plugins = append(plugins, executableExtensions.Plugins...)
 	stopPlugins, err := startPlugins(termination.ctx, e, application.Execution{
 		Application: name,
 		Target:      application.Target{Store: e.Target.Store, Conversation: e.Target.Conversation, Execution: e.Target.Execution},

@@ -171,7 +171,17 @@ func (t *transcript) record(r harness.Record) {
 		t.heading(r.Kind)
 		t.write(clean(string(r.Data)) + "\n")
 		return
-	case "prompt", "model_input", "usage", "run_start", "provider_request", "provider_response", "incoming_message", "outgoing_message", "port_send", "port_outgoing", "skill_expansion":
+	case "input_transform":
+		var input harness.InputTransform
+		if json.Unmarshal(r.Data, &input) == nil && input.Notice() != "" {
+			t.endLive()
+			t.heading(input.Notice())
+			if input.Error != "" {
+				t.write(clean(input.Original) + "\n")
+			}
+		}
+		return
+	case "prompt", "model_input", "usage", "run_start", "provider_request", "provider_response", "incoming_message", "outgoing_message", "port_send", "port_outgoing", "skill_expansion", "input_transform_started", "input_transform_progress":
 		// Evidence remains in original history; do not print private prompts or
 		// diagnostic captures into the ordinary transcript.
 		return

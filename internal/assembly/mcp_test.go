@@ -84,10 +84,11 @@ func TestMCPToolsContinueProviderAndRetainHistory(t *testing.T) {
 				args = append(args, directory)
 			}
 			observer, observerCapture, _ := observerConfig(t, "capture")
+			transformer, transformCapture := transformConfig(t, "first", 0)
 			configuration, err := yaml.Marshal(map[string]any{
 				"mcp":        map[string]any{"servers": map[string]any{"files": map[string]any{"connection": map[string]any{"transport": "stdio", "command": tc.command, "args": args, "env": tc.env}}}},
 				"skills":     map[string]any{"sources": map[string]any{"coexistence": map[string]any{"path": skillRoot}}},
-				"extensions": map[string]any{"observer": observer},
+				"extensions": map[string]any{"observer": observer, "transformer": transformer},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -192,6 +193,10 @@ func TestMCPToolsContinueProviderAndRetainHistory(t *testing.T) {
 			reopened, err := harness.ReadRetained(ctx, store, conversation)
 			if err != nil || len(reopened.Records) != len(saved.Records) {
 				t.Fatalf("reopen changed history: %v, records %d -> %d", err, len(saved.Records), len(reopened.Records))
+			}
+			frames, err := os.ReadFile(transformCapture)
+			if err != nil || bytes.Count(frames, []byte(`"type":"input.transform"`)) != 1 {
+				t.Fatalf("MCP tool continuation/reopen transformed twice: %s, %v", frames, err)
 			}
 		})
 	}

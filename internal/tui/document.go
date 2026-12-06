@@ -238,6 +238,15 @@ func buildDocument(records []harness.Record) *document {
 	for i := 0; i < len(records); i++ {
 		r := records[i]
 		switch r.Kind {
+		case "input_transform":
+			var input harness.InputTransform
+			if json.Unmarshal(r.Data, &input) == nil && input.Notice() != "" {
+				boundary()
+				d.blocks = append(d.blocks, block{kind: blockNotice, text: input.Notice(), seq: r.Sequence})
+				if input.Error != "" {
+					d.blocks = append(d.blocks, block{kind: blockUser, text: input.Original, seq: r.Sequence})
+				}
+			}
 		case "prompt":
 			var p struct {
 				Hash            string `json:"hash"`

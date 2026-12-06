@@ -150,6 +150,17 @@ After a lost reply, reconnect and look up the **same caller/key**; never manufac
 
 Accepted messages not yet included remain inspectable receipts. After a failed/interrupted turn, the in-memory queue waits for another deliberate message; it is not silently canceled or sent in the background. Closing/resuming does not restore that queue or redirect its old commands to a new execution. Pending message receipts become `not_included_execution_ended` on orderly close or when an exclusive new owner establishes the old execution has ended from intact native evidence. Corrupt or inconsistent evidence fails recovery explicitly rather than guessing delivery. Included evidence never regresses to pending. Interrupt receipts remain separate cancellation-request evidence.
 
+An enabled [input.transform](executable-extensions.md#submitted-input-transformation)
+hook derives only explicitly admitted text at inclusion, before Skills expansion.
+Its original command/target/timing stays immutable. Failure excludes that input
+with receipt delivery `not_included_transform_failed`; it does not claim provider
+delivery or child-effect cancellation. Identical-key duplicates never retry the
+hook; intentional resubmission uses a new key. History retains original/effective
+text, qualified invocation IDs, source/order and optional Skill captures. Reads,
+passive observers and admission do not wait on the child, and no unsent draft is
+sent. See the hook contract for cancellation, deadline and storage-uncertainty
+details. Existing pending execution-end and run-hold semantics remain unchanged.
+
 Tool intent is stored before dispatch and tool results afterward. If execution ends in the gap, missing effects stay unknown. Resume constructs explicit unknown-result context for unmatched tool calls; it does not execute them. A model can still decide on a new action after an intentional continuation, so this is no general exactly-once-effect guarantee or safety sandbox. There is no automatic crash recovery, process snapshot, or filesystem rollback.
 
 The first Edge integration must add product scopes, native qualification/mapping, phase/evidence journaling, observation/reconciliation and Hub routing in Kybernata. ky must not mint Hub Thread IDs or access Edge databases. General terminal-host pairing, input coordination and pending permission/question responses are deferred; discovery and native messaging do not claim atomic terminal-input fences.

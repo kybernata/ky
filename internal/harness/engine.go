@@ -94,6 +94,10 @@ type Engine struct {
 	Prompt func(context.Context, string) (string, error)
 	// Compose additionally retains document provenance. It takes precedence over Prompt.
 	Compose func(context.Context, string) (Composition, error)
+	// Transform is installed before exposing admission. It only derives text;
+	// commands, target, timing and original history remain host-owned. Its capture
+	// callback durably records progress before/after each external invocation.
+	Transform func(context.Context, Command, *InputTransform, func() error) error
 	// Skills is discovered before work starts; bodies load only on invocation.
 	Skills             *skills.Catalog
 	started            bool
@@ -443,7 +447,7 @@ func (e *Engine) turn(ctx context.Context, run, instructions string, provider Pr
 			return err
 		}
 		e.mu.Lock()
-		if err := e.includePendingLocked(run); err != nil {
+		if err := e.includePendingLocked(ctx, run); err != nil {
 			e.mu.Unlock()
 			return err
 		}
@@ -519,19 +523,62 @@ func (e *Engine) turn(ctx context.Context, run, instructions string, provider Pr
 }
 
 // includePendingLocked preserves admission order and the current-run barrier.
-func (e *Engine) includePendingLocked(run string) error {
-	pending := e.queue
-	e.queue = nil
-	for index, c := range pending {
-		if c.wait == run {
-			e.queue = append(e.queue, c)
+func (e *Engine) includePendingLocked(ctx context.Context, run string) error {
+	var failed error
+	for {
+		index := -1
+		for i, c := range e.queue {
+			if c.wait != run {
+				index = i
+				break
+			}
+		}
+		if index < 0 || ctx.Err() != nil {
+			break
+		}
+		c := e.queue[index]
+		e.queue = append(e.queue[:index], e.queue[index+1:]...)
+		// Keep admission/state/interrupt available while a child is running.
+		// This worker alone includes input; new admissions append to e.queue.
+		var input *InputTransform
+		var transformErr error
+		if e.Transform != nil {
+			e.mu.Unlock()
+			input, transformErr = e.transformInput(ctx, run, c)
+			e.mu.Lock()
+			if transformErr == nil && ctx.Err() != nil {
+				transformErr = errors.New("input transformation canceled; submission not included")
+				input.Error = transformErr.Error()
+			}
+		}
+		if transformErr != nil {
+			failed = transformErr
+			e.lastErr = transformErr.Error()
+			if err := e.Store.rejectTransform(c, run, input); err != nil {
+				return err
+			}
 			continue
 		}
-		// Future input transformation belongs before expansion, after admission;
-		// neither stage may rewrite the original command or reroute host commands.
-		if err := e.Store.include(c, run, e.expandSkill(c.Text)); err != nil {
-			e.queue = append(e.queue, pending[index:]...)
+		text := c.Text
+		if input != nil {
+			text = input.Input
+		}
+		if err := e.Store.include(c, run, e.expandSkill(text), input); err != nil {
+			// Never automatically replay a possibly-effectful transform after a
+			// storage error. The original receipt/attempt remains inspectable.
+			if e.Transform == nil {
+				e.queue = append(e.queue[:index], append([]Command{c}, e.queue[index:]...)...)
+			}
 			return err
+		}
+	}
+	if failed != nil {
+		prepared, err := e.Store.runHasInput(e.Session.ID, run)
+		if err != nil {
+			return err
+		}
+		if !prepared {
+			return failed // Do not infer an answer to an older message instead.
 		}
 	}
 	return nil
@@ -545,6 +592,10 @@ func defaultInstructions(directory string) string {
 func projectMessages(records []Record, instructions string) ([]Message, error) {
 	messages := []Message{{Role: "system", Content: instructions}}
 	expansions, err := skillExpansions(records)
+	if err != nil {
+		return nil, err
+	}
+	transforms, err := inputTransforms(records)
 	if err != nil {
 		return nil, err
 	}
@@ -588,6 +639,9 @@ func projectMessages(records []Record, instructions string) ([]Message, error) {
 		var m Message
 		if err := json.Unmarshal(r.Data, &m); err != nil {
 			return nil, err
+		}
+		if input, ok := transforms[r.Sequence]; ok && m.Role == "user" {
+			m.Content = strings.TrimSuffix(m.Content, input.Original) + input.Input
 		}
 		if expansion, ok := expansions[r.Sequence]; ok && m.Role == "user" {
 			m.Content = expansion.content(m.Content)

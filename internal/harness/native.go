@@ -159,7 +159,7 @@ func NativeHandler(e *Engine) http.Handler {
 			http.Error(w, "invalid command JSON", http.StatusBadRequest)
 			return
 		}
-		v, err := e.Execute(Command{Caller: c.Caller, ID: c.ID, Target: c.Target, Kind: c.Kind, Text: c.Text})
+		v, err := e.Execute(Command{Caller: c.Caller, ID: c.ID, Target: c.Target, Kind: c.Kind, Text: c.Text, origin: "native_v1"})
 		write(w, v, err)
 	})
 	writeV2 := func(w http.ResponseWriter, value any, err error) {
@@ -246,6 +246,7 @@ func NativeHandler(e *Engine) http.Handler {
 			return
 		}
 		c.peer = true
+		c.origin = "native_v2"
 		receipt, err := e.Execute(c)
 		var v MessageReceipt
 		if err == nil {

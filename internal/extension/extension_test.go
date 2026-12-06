@@ -262,7 +262,7 @@ func TestUnavailableExecutablesAndUnsupportedHooks(t *testing.T) {
 			if strings.Contains(string(data), `"type":"execution.state"`) {
 				t.Fatalf("sent state without agreed capability: %s", data)
 			}
-			if (mode == "missing" || mode == "environment" || mode == "interceptor" || mode == "no-subscription") && len(data) != 0 {
+			if (mode == "missing" || mode == "environment" || mode == "no-subscription") && len(data) != 0 {
 				t.Fatal("unavailable registration launched a child")
 			}
 		})

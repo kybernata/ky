@@ -172,10 +172,11 @@ referenced credentials are not offline parsing failures.
 `hooks` accepts `subscriptions: [execution.state]` and an `interceptors` mapping
 with `input.transform` (`order` integer, optional positive `timeout_ms`, optional
 `on_error: reject_submission`). It replaces as a unit. The shared runtime now
-implements only the [execution.state subscription](executable-extensions.md).
-Interceptors remain a reserved config shape: an active registration requesting
-one is reported unavailable without launching it, never silently treated as a
-successful transformation. No hook timeout/error defaults are chosen here.
+implements the [execution.state subscription and input.transform interceptor](executable-extensions.md).
+The interceptor defaults to a five-second deadline and `reject_submission`:
+failure excludes only the affected submission, records the failure and requires
+deliberate new-key submission rather than retry or silent bypass. The deadline
+includes waiting for negotiation/write, not only child computation.
 Arbitrary extension settings go under `options`.
 
 Paths remain literal in the public snapshot. Future consumers expand `~/` using

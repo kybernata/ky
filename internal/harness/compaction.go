@@ -678,7 +678,7 @@ func (e *Engine) compactContext(ctx context.Context, run, instructions string, m
 		// already-in-flight work request and must not delay eligible input.
 		e.mu.Lock()
 		defer e.mu.Unlock()
-		if err := e.includePendingLocked(run); err != nil {
+		if err := e.includePendingLocked(ctx, run); err != nil {
 			return nil, err
 		}
 		records, err = e.Store.History(e.Session.ID)
@@ -812,6 +812,10 @@ func (e *Engine) summarize(ctx context.Context, run string, records []Record, pr
 	if err != nil {
 		return nil, err
 	}
+	transforms, err := inputTransforms(records)
+	if err != nil {
+		return nil, err
+	}
 	for _, r := range records {
 		if r.Kind != "message" || r.Sequence <= after {
 			continue
@@ -822,6 +826,10 @@ func (e *Engine) summarize(ctx context.Context, run string, records []Record, pr
 		}
 		if m.Role == "user" && r.Sequence > prepared {
 			protected = min(protected, r.Sequence)
+		}
+		if input, ok := transforms[r.Sequence]; ok && m.Role == "user" {
+			m.Content = strings.TrimSuffix(m.Content, input.Original) + input.Input
+			r.Data = mustJSON(m)
 		}
 		if expansion, ok := expansions[r.Sequence]; ok && m.Role == "user" {
 			m.Content = expansion.content(m.Content)

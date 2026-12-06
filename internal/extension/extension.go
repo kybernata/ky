@@ -23,6 +23,10 @@ const protocol = "ky-extension-v1"
 // observer worker, including negotiation, so startup cannot delay the frontend
 // or compiled observers. Disabled registrations acquire nothing.
 func Plugins(entries map[string]config.ExtensionConfig) []application.Plugin {
+	return New(entries, nil).Plugins
+}
+
+func plugins(entries map[string]config.ExtensionConfig, bindings map[string]*binding) []application.Plugin {
 	names := make([]string, 0, len(entries))
 	for name, entry := range entries {
 		if entry.Enabled {
@@ -33,11 +37,12 @@ func Plugins(entries map[string]config.ExtensionConfig) []application.Plugin {
 	var plugins []application.Plugin
 	for _, name := range names {
 		entry := entries[name]
+		binding := bindings[name]
 		plugins = append(plugins, application.Plugin{
 			Name: "extension:" + name,
 			Start: func(_ context.Context, execution application.Execution) (application.Observer, error) {
 				return application.Observer{Run: func(ctx context.Context, feed application.Feed) error {
-					return observe(ctx, execution, entry, feed)
+					return observe(ctx, execution, entry, feed, binding)
 				}}, nil
 			},
 		})
@@ -45,7 +50,10 @@ func Plugins(entries map[string]config.ExtensionConfig) []application.Plugin {
 	return plugins
 }
 
-func observe(parent context.Context, execution application.Execution, entry config.ExtensionConfig, feed application.Feed) (result error) {
+func observe(parent context.Context, execution application.Execution, entry config.ExtensionConfig, feed application.Feed, binding *binding) (result error) {
+	if binding != nil {
+		defer close(binding.done)
+	}
 	report := func(attached bool, reason string) {
 		if execution.ReportStatus != nil {
 			execution.ReportStatus(application.IntegrationStatus{Attached: attached, ReasonCode: reason})
@@ -62,11 +70,13 @@ func observe(parent context.Context, execution application.Execution, entry conf
 		}
 		report(false, reason)
 	}()
-	if len(entry.Hooks.Interceptors) != 0 {
-		return errors.New("interceptors are not implemented; this registration was not started")
+	interceptors := []string{}
+	if binding != nil {
+		interceptors = append(interceptors, "input.transform")
 	}
-	if !slices.Contains(entry.Hooks.Subscriptions, "execution.state") {
-		return errors.New("execution.state subscription is required")
+	subscriptions := entry.Hooks.Subscriptions
+	if !slices.Contains(subscriptions, "execution.state") && binding == nil {
+		return errors.New("execution.state or input.transform is required")
 	}
 	connection := entry.Connection
 	if connection == nil || connection.Transport != "stdio" {
@@ -112,26 +122,31 @@ func observe(parent context.Context, execution application.Execution, entry conf
 		scanner := bufio.NewScanner(child.stdout)
 		// This bounds incoming protocol frames, not execution or observation life.
 		scanner.Buffer(nil, 64*1024)
+		if binding != nil {
+			scanner.Buffer(nil, 8*1024*1024)
+		}
 		var reply struct {
 			Type          string   `json:"type"`
 			Protocol      string   `json:"protocol"`
 			Subscriptions []string `json:"subscriptions"`
+			Interceptors  []string `json:"interceptors"`
 		}
 		valid := scanner.Scan() && json.Unmarshal(scanner.Bytes(), &reply) == nil &&
 			reply.Type == "initialized" && reply.Protocol == protocol &&
-			len(reply.Subscriptions) == 1 && reply.Subscriptions[0] == "execution.state"
+			negotiated(subscriptions, reply.Subscriptions) && negotiated(interceptors, reply.Interceptors)
 		ready <- valid
 		if !valid {
 			return
 		}
-		// Observation has no child-to-host operations after negotiation. EOF,
-		// an explicit detach, or any unsupported frame ends this binding only.
 		// Child text and decoder/exec errors must never reach diagnostics.
-		if scanner.Scan() {
+		for scanner.Scan() {
 			var frame struct {
 				Type string `json:"type"`
 			}
 			graceful = json.Unmarshal(scanner.Bytes(), &frame) == nil && frame.Type == "detach"
+			if graceful || binding == nil || binding.receive(scanner.Bytes()) != nil {
+				return
+			}
 		}
 	}()
 	defer func() {
@@ -160,8 +175,9 @@ func observe(parent context.Context, execution application.Execution, entry conf
 		Type          string         `json:"type"`
 		Protocol      string         `json:"protocol"`
 		Subscriptions []string       `json:"subscriptions"`
+		Interceptors  []string       `json:"interceptors,omitempty"`
 		Options       map[string]any `json:"options"`
-	}{"initialize", protocol, []string{"execution.state"}, entry.Options}); err != nil {
+	}{"initialize", protocol, subscriptions, interceptors, entry.Options}); err != nil {
 		return ended("initialization write failed or timed out")
 	}
 	select {
@@ -169,7 +185,7 @@ func observe(parent context.Context, execution application.Execution, entry conf
 		return ended("negotiation failed, disconnected or timed out")
 	case valid := <-ready:
 		if !valid {
-			return errors.New("executable did not negotiate ky-extension-v1 and execution.state")
+			return errors.New("executable did not negotiate ky-extension-v1 and requested hooks")
 		}
 	}
 	startup.Stop()
@@ -177,13 +193,53 @@ func observe(parent context.Context, execution application.Execution, entry conf
 		return ended("extension disconnected")
 	}
 	report(true, "")
-	for {
-		update, err := feed.Next(ctx)
-		if err != nil {
-			return ended("observation feed ended or extension disconnected")
+	if binding != nil {
+		close(binding.ready)
+	}
+	updates := make(chan application.Update)
+	feedDone := make(chan struct{})
+	go func() {
+		defer close(feedDone)
+		if !slices.Contains(subscriptions, "execution.state") {
+			return
 		}
-		if err := encoder.Encode(stateMessage(execution.Target, update)); err != nil {
-			return ended("observation write failed or extension disconnected")
+		for {
+			update, err := feed.Next(ctx)
+			if err != nil {
+				cancel()
+				return
+			}
+			select {
+			case updates <- update:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	defer func() { cancel(); <-feedDone }()
+	var outgoing <-chan any
+	if binding != nil {
+		outgoing = binding.out
+	}
+	for {
+		var frame any
+		select {
+		case <-ctx.Done():
+			return ended("extension feed ended or disconnected")
+		case update := <-updates:
+			frame = stateMessage(execution.Target, update)
+		case frame = <-outgoing:
+			if request, ok := frame.(transformRequest); ok {
+				binding.mu.Lock()
+				current := binding.pending != nil && binding.pending.Invocation == request.Invocation
+				binding.mu.Unlock()
+				if !current {
+					continue // Never dispatch a request still queued after expiration.
+				}
+			}
+		}
+		if err := encoder.Encode(frame); err != nil {
+			return ended("extension write failed or disconnected")
 		}
 	}
 }
