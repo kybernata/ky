@@ -17,15 +17,34 @@
     },
     "Connection": {
       "type": "object",
-      "description": "Atomic replacement. Configuration only; no process is launched by loading or inspection. Remote transports/auth are deferred.",
+      "description": "Atomic replacement. Loading/inspection never launches a process, reads credentials or contacts an endpoint.",
       "additionalProperties": false,
-      "required": ["transport", "command"],
+      "required": ["transport"],
       "properties": {
-        "transport": {"type": "string", "const": "stdio"},
+        "transport": {"type": "string", "enum": ["stdio", "streamable_http"]},
         "command": {"type": "string", "pattern": "\\S"},
         "args": {"type": "array", "items": {"type": "string"}},
-        "env": {"type": "object", "propertyNames": {"$ref": "#/$defs/Names"}, "additionalProperties": {"$ref": "#/$defs/Environment"}}
-      }
+        "env": {"type": "object", "propertyNames": {"$ref": "#/$defs/Names"}, "additionalProperties": {"$ref": "#/$defs/Environment"}},
+        "url": {"type": "string", "format": "uri", "pattern": "^https?://[^/#?@]+[^#]*$"},
+        "auth": {"$ref": "#/$defs/MCPAuth"}
+      },
+      "oneOf": [
+        {"required": ["command"], "properties": {"transport": {"const": "stdio"}, "url": false, "auth": false}},
+        {"required": ["url", "auth"], "properties": {"transport": {"const": "streamable_http"}, "command": false, "args": false, "env": false}}
+      ]
+    },
+    "MCPAuth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": {"type": "string", "enum": ["none", "bearer"]},
+        "token": {"$ref": "#/$defs/Environment", "required": ["from_env"], "properties": {"value": false}}
+      },
+      "oneOf": [
+        {"properties": {"type": {"const": "none"}, "token": false}},
+        {"required": ["token"], "properties": {"type": {"const": "bearer"}}}
+      ]
     },
     "TransformHook": {
       "type": "object",
@@ -62,7 +81,7 @@
       "additionalProperties": false,
       "properties": {
         "enabled": {"$ref": "#/$defs/Enabled"},
-        "connection": {"$ref": "#/$defs/Connection"},
+        "connection": {"$ref": "#/$defs/Connection", "properties": {"transport": {"const": "stdio"}}},
         "hooks": {"$ref": "#/$defs/Hooks"},
         "options": {"type": "object", "description": "Atomic replacement; values are validated by the extension owner."}
       }

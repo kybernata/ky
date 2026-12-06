@@ -103,11 +103,19 @@ func TestConfigurationInspectionOfflineInBothFrontends(t *testing.T) {
 			// Keep the sentinel launchable: an unset credential reference must
 			// not accidentally make this no-process assertion pass.
 			t.Setenv("ABSENT_KEY", "inspection-only-sentinel")
+			previousTransport := http.DefaultTransport
+			http.DefaultTransport = roundTrip(func(*http.Request) (*http.Response, error) {
+				t.Error("offline command contacted an HTTP integration")
+				return nil, errors.New("unexpected network")
+			})
+			t.Cleanup(func() { http.DefaultTransport = previousTransport })
 			marker := filepath.Join(t.TempDir(), "unwanted-process")
 			fragment := fmt.Sprintf(`mcp:
   servers:
     sentinel:
       connection: {transport: stdio, command: /bin/sh, args: ['-c', 'touch %s'], env: {KEY: {from_env: ABSENT_KEY}}}
+    remote:
+      connection: {transport: streamable_http, url: 'https://offline.invalid/mcp?private=inspection-secret', auth: {type: bearer, token: {from_env: ABSENT_KEY}}}
 extensions:
   sentinel:
     connection: {transport: stdio, command: /bin/sh, args: ['-c', 'touch %s']}
@@ -125,11 +133,16 @@ skills: {sources: {missing: {path: /does-not-exist}}}
 			if err := invoke("--explain-config"); err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(out.String(), "sentinel.yaml") || !strings.Contains(out.String(), "ABSENT_KEY") || strings.Contains(out.String(), "touch ") {
+			if !strings.Contains(out.String(), "sentinel.yaml") || !strings.Contains(out.String(), "ABSENT_KEY") || strings.Contains(out.String(), "touch ") || strings.Contains(out.String(), "inspection-secret") {
 				t.Fatalf("missing provenance/reference or unredacted args: %s", out.String())
 			}
 			if _, err := os.Stat(state); !os.IsNotExist(err) {
 				t.Fatalf("inspection created a store: %v", err)
+			}
+			for _, flag := range []string{"--help", "--list-models", "--print-models-example"} {
+				if err := invoke(flag); err != nil {
+					t.Fatalf("offline %s: %v", flag, err)
+				}
 			}
 			for _, tc := range []struct{ text, path, secret string }{
 				{`extensions: {x: {enabled: false, connection: {transport: stdio, command: x, env: {TOKEN: {value: !!bool literal-secret}}}}}`, "extensions.x.connection.env.TOKEN.value", "literal-secret"},

@@ -147,6 +147,70 @@ skills: {sources: {personal: {enabled: false, path: '~/skills'}}, disabled: [old
 	}
 }
 
+func TestHTTPAtomicCompositionAndOfflineInspection(t *testing.T) {
+	const stdio = `mcp: {servers: {docs: {connection: {transport: stdio, command: old, args: [old-secret], env: {TOKEN: {value: old-token}}}}}}`
+	const remote = `mcp: {servers: {docs: {connection: {transport: streamable_http, url: 'https://docs.invalid/mcp?api_key=never-print', auth: {type: bearer, token: {from_env: NEVER_SET_MCP_TOKEN}}}}}}`
+	for _, reverse := range []bool{false, true} {
+		first, last := stdio, remote
+		if reverse {
+			first, last = remote, stdio
+		}
+		c, err := config.Load(integrationResolver(t, "", `mcp: {servers: {docs: {enabled: false}}}`, map[string]string{"10-first.yaml": first, "20-last.yaml": last}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		i, err := c.Integrations()
+		if err != nil {
+			t.Fatal(err)
+		}
+		docs := i.MCP.Servers["docs"]
+		if docs.Enabled || reverse && (docs.Connection.URL != "" || docs.Connection.Auth != nil) || !reverse && (docs.Connection.Command != "" || len(docs.Connection.Args) != 0 || len(docs.Connection.Env) != 0) {
+			t.Fatalf("atomic replacement/disable: %+v", docs)
+		}
+		chain := c.Contributors("mcp", "servers", "docs", "connection")
+		if len(chain) != 2 || !strings.HasSuffix(chain[0].Path, "10-first.yaml") || !strings.HasSuffix(chain[1].Path, "20-last.yaml") {
+			t.Fatalf("connection provenance: %+v", chain)
+		}
+		var out bytes.Buffer
+		if err := c.Explain(&out); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.String(), "never-print") || strings.Contains(out.String(), "old-secret") || strings.Contains(out.String(), "old-token") || !strings.Contains(out.String(), "20-last.yaml") || !reverse && !strings.Contains(out.String(), "NEVER_SET_MCP_TOKEN") {
+			t.Fatalf("inspection lost provenance/reference or leaked values: %s", &out)
+		}
+	}
+}
+
+func TestHTTPConnectionValidationIncludesDisabledAndOverriddenFragments(t *testing.T) {
+	for _, connection := range []string{
+		`{transport: streamable_http, url: 'https://docs.invalid', auth: {type: none}, command: forbidden}`,
+		`{transport: streamable_http, url: 'https://docs.invalid', auth: {type: none}, args: []}`,
+		`{transport: streamable_http, url: 'https://docs.invalid', auth: {type: none}, env: {}}`,
+		`{transport: stdio, command: ok, url: 'https://docs.invalid'}`,
+		`{transport: stdio, command: ok, auth: {type: none}}`,
+		`{transport: streamable_http, url: 'https://name:never-print@docs.invalid', auth: {type: none}}`,
+		`{transport: streamable_http, url: 'https://docs.invalid/#never-print', auth: {type: none}}`,
+		`{transport: streamable_http, url: 'file:///never-print', auth: {type: none}}`,
+		`{transport: streamable_http, url: 'https://docs.invalid'}`,
+		`{transport: streamable_http, url: 'https://docs.invalid', auth: {type: oauth}}`,
+		`{transport: streamable_http, url: 'https://docs.invalid', auth: {type: none, token: {from_env: TOKEN}}}`,
+		`{transport: streamable_http, url: 'https://docs.invalid', auth: {type: bearer, token: {value: never-print}}}`,
+		`{transport: streamable_http, url: 'https://docs.invalid', auth: {type: bearer}}`,
+	} {
+		_, err := config.Load(integrationResolver(t, "", `mcp: {enabled: false}`, map[string]string{
+			"10-invalid.yaml": "mcp: {servers: {docs: {enabled: false, connection: " + connection + "}}}",
+			"20-valid.yaml":   `mcp: {servers: {docs: {connection: {transport: stdio, command: ok}}}}`,
+		}))
+		if err == nil || !strings.Contains(err.Error(), "10-invalid.yaml") || !strings.Contains(err.Error(), "mcp.servers.docs.connection") || strings.Contains(err.Error(), "never-print") {
+			t.Errorf("source-aware value-free rejection for %s: %v", connection, err)
+		}
+	}
+	_, err := config.Load(integrationResolver(t, "", `extensions: {remote: {enabled: false, connection: {transport: streamable_http, url: 'https://docs.invalid', auth: {type: none}}}}`, nil))
+	if err == nil || !strings.Contains(err.Error(), "extensions.remote.connection.transport") {
+		t.Fatalf("remote executable hook accepted: %v", err)
+	}
+}
+
 func TestIntegrationSuppliedFieldsAndActiveDefinitions(t *testing.T) {
 	for _, tc := range []struct{ text, path string }{
 		{"mcp: null", "mcp"},

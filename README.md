@@ -113,7 +113,7 @@ and `skills.sources` compose by entry with atomic connections/hooks/options/list
 `ky --explain-config` (also `kyl`) shows redacted effective **file** values and
 entry/field origins offline, without opening history or starting integrations.
 See the [configuration foundation](docs/public-services.md#integration-configuration-foundation).
-Configured standalone stdio MCP tools and [Agent Skills](#agent-skills) are
+Configured standalone MCP tools and [Agent Skills](#agent-skills) are
 available in both frontends. [Executable extensions](docs/executable-extensions.md)
 adapt the existing sampled metadata feed through a separately negotiated Ky
 stdio protocol. An explicitly configured `input.transform` interceptor can also
@@ -176,7 +176,64 @@ managed; other source-build platforms only guarantee direct-child cleanup.
 Cancellation or transport loss can leave an effect unknown: Ky never reconnects
 or automatically replays the call. Intentional resume retains history and the
 existing unknown-tool recovery semantics, not live server state. Tool-list hot
-reload, remote HTTP/OAuth and MCP management commands are not implemented.
+reload, OAuth and MCP management commands are not implemented.
+
+#### Remote Streamable HTTP tools
+
+Remote servers use the same manager, tool identity, provider continuation and
+saved-history path in full Ky, inline Kyl and headless Kyl. Register a complete
+connection in `config.yaml` or `config.d/*.yaml`:
+
+```yaml
+mcp:
+  servers:
+    microsoft-docs:
+      connection:
+        transport: streamable_http
+        url: https://learn.microsoft.com/api/mcp
+        auth: {type: none}
+```
+
+For an already-issued bearer token use
+`auth: {type: bearer, token: {from_env: DOCS_MCP_TOKEN}}`. Tokens resolve only on
+activation, never during help/history/config/model inspection. No browser,
+credential store, login, refresh or OAuth lifecycle is implemented. A missing
+token or rejected authentication leaves only that server unavailable. Inference
+credentials are not reused. Use HTTPS for remote/protected traffic: explicitly
+configured HTTP is supported but does not protect bearer credentials in transit.
+
+The URL must be absolute HTTP(S), without userinfo or fragment. Nonsecret query
+parameters are supported; never place credentials in a URL. Inspection redacts
+the entire URL conservatively, while preserving auth mode, environment reference
+and connection provenance. Redirects are not followed: configure the final
+endpoint explicitly. HTTP connections forbid `command`, `args` and `env`;
+stdio forbids `url` and `auth`. Replacing `connection` erases its entire previous
+transport/auth record; `enabled` stays independently overlayable. Executable
+extensions remain stdio-only.
+
+Tested tool-only subset with Go MCP SDK v1.9.0: modern `2026-07-28` discovery,
+request metadata and parameter-header mirroring; legacy `2025-11-25` sessionful
+and sessionless negotiation; JSON and POST-SSE responses, pagination and exact
+numeric input schemas. Invalid header annotations are filtered by the SDK without
+losing valid neighboring tools. Microsoft Learn was separately exercised with
+negotiated `2025-06-18`, one public documentation search, deterministic (not live
+model) provider continuation, saved history and inference-free reopen. This is
+not full-MCP compliance or qualification of every server/version. No deprecated
+separate `/sse` transport, resources, prompts, standalone notification GET stream,
+sampling, elicitation or roots are enabled.
+
+HTTP 401/403 does not trigger authorization or repeat a tool POST. The SDK's
+implicit header-mismatch tool recall is refused; its definition refresh does not
+authorize another send. The startup snapshot stays fixed; reopen to rediscover
+for future work. Cancellation, truncated responses, transport errors and expired
+legacy sessions retain the original call's possibly-unknown outcome and never
+resend it. Legacy SSE may retrieve the original response by GET with its event
+ID; that is not a new tool POST. Modern GET resumption is refused locally (SDK
+retry scheduling can still delay reporting until cancellation/exhaustion).
+Reopen may negotiate a new session but never replays retained tools. Failures
+remain local to a call/server, not a global halt. Server result content remains
+trusted-as-configured ordinary content, not privileged instructions or sanitized
+diagnostics.
 
 ### Provider and model selection
 

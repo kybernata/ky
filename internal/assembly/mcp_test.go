@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -42,35 +44,101 @@ func TestMCPReadFileProcess(_ *testing.T) {
 // Set KY_TEST_MCP_FILESYSTEM to an installed, unmodified
 // @modelcontextprotocol/server-filesystem/dist/index.js to run the same end to
 // end contract against that non-Ky server as well as the normal process fixture.
+// KY_TEST_MCP_LEARN=1 adds one public documentation search (no live model).
 func TestMCPToolsContinueProviderAndRetainHistory(t *testing.T) {
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	cases := []struct {
+	type testCase struct {
 		name, command string
 		args          []string
 		env           map[string]any
-	}{{"fixture", executable, []string{"-test.run=^TestMCPReadFileProcess$"}, map[string]any{"KY_MCP_READ_FIXTURE": map[string]any{"value": "1"}}}}
+	}
+	cases := []testCase{
+		{"fixture", executable, []string{"-test.run=^TestMCPReadFileProcess$"}, map[string]any{"KY_MCP_READ_FIXTURE": map[string]any{"value": "1"}}},
+		{name: "http-fixture"},
+		{name: "http-lost-result"},
+	}
+	if os.Getenv("KY_TEST_MCP_LEARN") == "1" {
+		cases = append(cases, testCase{name: "microsoft-learn"})
+	}
 	if script := os.Getenv("KY_TEST_MCP_FILESYSTEM"); script != "" {
 		node, err := exec.LookPath("node")
 		if err != nil {
 			t.Fatal(err)
 		}
-		cases = append(cases, struct {
-			name, command string
-			args          []string
-			env           map[string]any
-		}{"published-filesystem", node, []string{script}, nil})
+		cases = append(cases, testCase{"published-filesystem", node, []string{script}, nil})
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 			configHome, directory, store := t.TempDir(), t.TempDir(), t.TempDir()
 			path := filepath.Join(directory, "sample.txt")
-			const content = "BDS-281 asymmetric file evidence: 37 pears, 19 apples"
+			content := "BDS-281 asymmetric file evidence: 37 pears, 19 apples"
+			toolSuffix, prompt := "_read_file_", "Read the fixture file"
+			arguments, _ := json.Marshal(map[string]string{"path": path})
+			connection := map[string]any{"transport": "stdio", "command": tc.command, "args": tc.args, "env": tc.env}
+			var wireMu sync.Mutex
+			var wire []map[string]string
+			toolPosts := 0
+			if strings.HasPrefix(tc.name, "http-") || tc.name == "microsoft-learn" {
+				endpoint := "https://fixture.invalid/mcp"
+				base := http.DefaultTransport
+				if strings.HasPrefix(tc.name, "http-") {
+					server := protocol.NewServer(&protocol.Implementation{Name: "http-read-fixture", Version: "1"}, nil)
+					protocol.AddTool(server, &protocol.Tool{Name: "read_file"}, func(_ context.Context, _ *protocol.CallToolRequest, input struct {
+						Path string `json:"path"`
+					},
+					) (*protocol.CallToolResult, any, error) {
+						data, err := os.ReadFile(input.Path)
+						return &protocol.CallToolResult{Content: []protocol.Content{&protocol.TextContent{Text: string(data)}}}, nil, err
+					})
+					handler := protocol.NewStreamableHTTPHandler(func(*http.Request) *protocol.Server { return server }, &protocol.StreamableHTTPOptions{Stateless: true})
+					base = herdrProvider(func(r *http.Request) (*http.Response, error) {
+						out := httptest.NewRecorder()
+						handler.ServeHTTP(out, r)
+						return out.Result(), nil
+					})
+				} else {
+					endpoint = "https://learn.microsoft.com/api/mcp"
+					content, toolSuffix, prompt = "https://learn.microsoft.com/", "_microsoft_docs_searc", "What is Azure Blob Storage?"
+					arguments, _ = json.Marshal(map[string]string{"query": prompt})
+				}
+				connection = map[string]any{"transport": "streamable_http", "url": endpoint, "auth": map[string]string{"type": "none"}}
+				previous := http.DefaultTransport
+				http.DefaultTransport = herdrProvider(func(r *http.Request) (*http.Response, error) {
+					method := ""
+					if r.GetBody != nil {
+						body, _ := r.GetBody()
+						var frame struct {
+							Method string `json:"method"`
+						}
+						_ = json.NewDecoder(body).Decode(&frame)
+						_ = body.Close()
+						method = frame.Method
+					}
+					wireMu.Lock()
+					wire = append(wire, map[string]string{"http_method": r.Method, "rpc_method": method, "protocol": r.Header.Get("Mcp-Protocol-Version")})
+					if method == "tools/call" {
+						toolPosts++
+					}
+					wireMu.Unlock()
+					response, err := base.RoundTrip(r)
+					if tc.name == "http-lost-result" && method == "tools/call" && err == nil {
+						_ = response.Body.Close()
+						response.Header.Set("Content-Type", "application/json")
+						response.Body = io.NopCloser(strings.NewReader(`{"jsonrpc":"2.0","result":`))
+					}
+					return response, err
+				})
+				t.Cleanup(func() { http.DefaultTransport = previous })
+			}
 			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 				t.Fatal(err)
+			}
+			if tc.name == "http-lost-result" {
+				content = "outcome may be unknown, not retried"
 			}
 			skillRoot := filepath.Join(directory, "inspecting")
 			if err := os.MkdirAll(skillRoot, 0o700); err != nil {
@@ -83,10 +151,13 @@ func TestMCPToolsContinueProviderAndRetainHistory(t *testing.T) {
 			if tc.name == "published-filesystem" {
 				args = append(args, directory)
 			}
+			if connection["transport"] == "stdio" {
+				connection["args"] = args
+			}
 			observer, observerCapture, _ := observerConfig(t, "capture")
 			transformer, transformCapture := transformConfig(t, "first", 0)
 			configuration, err := yaml.Marshal(map[string]any{
-				"mcp":        map[string]any{"servers": map[string]any{"files": map[string]any{"connection": map[string]any{"transport": "stdio", "command": tc.command, "args": args, "env": tc.env}}}},
+				"mcp":        map[string]any{"servers": map[string]any{"files": map[string]any{"connection": connection}}},
 				"skills":     map[string]any{"sources": map[string]any{"coexistence": map[string]any{"path": skillRoot}}},
 				"extensions": map[string]any{"observer": observer, "transformer": transformer},
 			})
@@ -120,7 +191,7 @@ func TestMCPToolsContinueProviderAndRetainHistory(t *testing.T) {
 						if tool.Function.Name == "load_skill" {
 							hasSkillTool = true
 						}
-						if strings.Contains(tool.Function.Name, "_read_file_") {
+						if strings.Contains(tool.Function.Name, toolSuffix) {
 							name = tool.Function.Name
 						}
 					}
@@ -131,7 +202,6 @@ func TestMCPToolsContinueProviderAndRetainHistory(t *testing.T) {
 					if !hasSkillTool || !bytes.Contains(messages, []byte("MCP coexistence skill")) || bytes.Contains(messages, []byte("BODY_ON_DEMAND")) {
 						return nil, fmt.Errorf("MCP startup lost Skills tool/catalog wiring or eagerly loaded its body")
 					}
-					arguments, _ := json.Marshal(map[string]string{"path": path})
 					delta = map[string]any{"tool_calls": []any{map[string]any{"index": 0, "id": "mcp-call", "type": "function", "function": map[string]string{"name": name, "arguments": string(arguments)}}}}
 					finish = "tool_calls"
 				} else {
@@ -154,7 +224,7 @@ func TestMCPToolsContinueProviderAndRetainHistory(t *testing.T) {
 				if err := awaitObserver(ctx, observerCapture, e.Target); err != nil {
 					return fmt.Errorf("configured observer did not receive native target: %w", err)
 				}
-				if _, err := e.Execute(harness.Command{Caller: "test", ID: "mcp", Target: e.Target, Kind: "message", Text: "Read the fixture file"}); err != nil {
+				if _, err := e.Execute(harness.Command{Caller: "test", ID: "mcp", Target: e.Target, Kind: "message", Text: prompt}); err != nil {
 					return err
 				}
 				for e.State().Active {
@@ -197,6 +267,20 @@ func TestMCPToolsContinueProviderAndRetainHistory(t *testing.T) {
 			frames, err := os.ReadFile(transformCapture)
 			if err != nil || bytes.Count(frames, []byte(`"type":"input.transform"`)) != 1 {
 				t.Fatalf("MCP tool continuation/reopen transformed twice: %s, %v", frames, err)
+			}
+			if connection["transport"] == "streamable_http" {
+				wireMu.Lock()
+				defer wireMu.Unlock()
+				if toolPosts != 1 {
+					t.Fatalf("reopen replayed remote call: %d POSTs", toolPosts)
+				}
+				t.Logf("remote evidence: %v; provider requests=%d, tool POSTs=%d, retained/reopened records=%d/%d", wire, requests, toolPosts, len(saved.Records), len(reopened.Records))
+				if directory := os.Getenv("KY_TEST_MCP_EVIDENCE"); directory != "" && tc.name == "microsoft-learn" {
+					report, _ := json.MarshalIndent(map[string]any{"wire": wire, "provider_requests": requests, "tool_posts": toolPosts, "saved": saved, "reopened": reopened}, "", "  ")
+					if err := os.WriteFile(filepath.Join(directory, "microsoft-learn.json"), report, 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
 			}
 		})
 	}

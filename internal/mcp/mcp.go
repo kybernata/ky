@@ -1,4 +1,4 @@
-// Package mcp connects explicitly configured local MCP tool servers.
+// Package mcp connects explicitly configured MCP tool servers.
 package mcp
 
 import (
@@ -9,10 +9,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
-	"os/exec"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/kybernata/ky/application"
@@ -62,35 +61,28 @@ func Connect(ctx context.Context, cfg config.MCPConfig, directory string, diagno
 }
 
 func connect(ctx context.Context, name string, connection *config.Connection, directory string) (*protocol.ClientSession, []application.Tool, error) {
-	if connection == nil || connection.Transport != "stdio" {
-		return nil, nil, errors.New("a stdio connection is required")
+	if connection == nil {
+		return nil, nil, errors.New("a connection is required")
 	}
-	env := os.Environ()
-	for key, mapping := range connection.Env {
-		var value string
-		switch {
-		case mapping.Value != nil && mapping.FromEnv == nil:
-			value = *mapping.Value
-		case mapping.FromEnv != nil && mapping.Value == nil:
-			var ok bool
-			value, ok = os.LookupEnv(*mapping.FromEnv)
-			if !ok {
-				return nil, nil, fmt.Errorf("environment reference %q is not set", *mapping.FromEnv)
-			}
-		default:
-			return nil, nil, errors.New("environment mappings require exactly one of value or from_env")
+	var transport protocol.Transport
+	var schemas *schemaCapture
+	var local *stdio
+	switch connection.Transport {
+	case "stdio":
+		var err error
+		local, err = startProcess(connection, directory)
+		if err != nil {
+			return nil, nil, err
 		}
-		env = append(env, key+"="+value)
-	}
-	// The startup context must not own the server lifetime: it ends immediately
-	// after discovery. stdio owns bounded EOF/TERM/KILL shutdown.
-	command := exec.Command(connection.Command, connection.Args...)
-	command.Dir, command.Env = directory, env
-	// A nil Stderr sends it to the null device, without a copying goroutine
-	// whose lifetime could be extended by descendants inheriting that pipe.
-	transport, err := startStdio(command)
-	if err != nil {
-		return nil, nil, errors.New("could not start executable (check command, permissions and environment)")
+		transport, schemas = &protocol.IOTransport{Reader: local, Writer: local}, &local.schemaCapture
+	case "streamable_http":
+		var err error
+		transport, schemas, err = httpTransport(connection)
+		if err != nil {
+			return nil, nil, err
+		}
+	default:
+		return nil, nil, errors.New("unsupported transport")
 	}
 	client := protocol.NewClient(&protocol.Implementation{Name: "ky", Version: "0.1-dev"}, &protocol.ClientOptions{
 		Capabilities: &protocol.ClientCapabilities{},
@@ -105,6 +97,14 @@ func connect(ctx context.Context, name string, connection *config.Connection, di
 	// while the server has stopped reading). Do not impose a tool-call budget.
 	client.AddSendingMiddleware(func(next protocol.MethodHandler) protocol.MethodHandler {
 		return func(ctx context.Context, method string, request protocol.Request) (protocol.Result, error) {
+			if method == "tools/call" {
+				if admitted, ok := ctx.Value(toolInvocationKey{}).(*atomic.Bool); ok && admitted.Swap(true) {
+					return nil, errors.New("implicit MCP tool recall refused; make a new deliberate call")
+				}
+			}
+			if local == nil {
+				return next(ctx, method, request)
+			}
 			done := make(chan struct{})
 			defer close(done)
 			go func() {
@@ -118,16 +118,18 @@ func connect(ctx context.Context, name string, connection *config.Connection, di
 				select {
 				case <-done:
 				case <-timer.C:
-					_ = transport.Close()
+					_ = local.Close()
 				}
 			}()
 			return next(ctx, method, request)
 		}
 	})
-	session, err := client.Connect(ctx, &protocol.IOTransport{Reader: transport, Writer: transport}, nil)
+	session, err := client.Connect(ctx, transport, nil)
 	if err != nil {
-		_ = transport.Close()
-		reason := "protocol negotiation failed (check the executable and server configuration)"
+		if local != nil {
+			_ = local.Close()
+		}
+		reason := "protocol negotiation failed (check server configuration, endpoint and authentication)"
 		if ctx.Err() != nil {
 			reason = "startup canceled or timed out"
 		}
@@ -137,7 +139,7 @@ func connect(ctx context.Context, name string, connection *config.Connection, di
 		_ = session.Close()
 		return nil, nil, errors.New(reason)
 	}
-	if session.InitializeResult().Capabilities.Tools == nil {
+	if caps := session.InitializeResult().Capabilities; caps == nil || caps.Tools == nil {
 		return fail("server does not advertise tools capability")
 	}
 	var tools []application.Tool
@@ -153,7 +155,7 @@ func connect(ctx context.Context, name string, connection *config.Connection, di
 			return fail("tool discovery failed or timed out")
 		}
 		for _, tool := range page.Tools {
-			parameters := transport.schema(tool.Name)
+			parameters := schemas.schema(tool.Name)
 			var schema struct{ Type string }
 			if json.Unmarshal(parameters, &schema) != nil || schema.Type != "object" || seen[tool.Name] {
 				return fail("invalid or duplicate tool definition")
@@ -171,6 +173,10 @@ func connect(ctx context.Context, name string, connection *config.Connection, di
 					if json.Unmarshal(call.Arguments, &arguments) != nil || arguments == nil {
 						return "", errors.New("MCP tool arguments must be a JSON object")
 					}
+					// SDK CallTool may refresh headers and recall after HeaderMismatch.
+					// One Ky invocation admits only the first tools/call send, even
+					// when the SDK makes more than one trip through middleware.
+					ctx = context.WithValue(ctx, toolInvocationKey{}, new(atomic.Bool))
 					result, err := session.CallTool(ctx, &protocol.CallToolParams{Name: nativeName, Arguments: arguments})
 					if err != nil {
 						// Once entered, neither cancellation nor a broken connection
@@ -202,6 +208,8 @@ func connect(ctx context.Context, name string, connection *config.Connection, di
 	}
 	return session, tools, nil
 }
+
+type toolInvocationKey struct{}
 
 // Keep names provider-compatible (ASCII, <=64 bytes), stable across discovery
 // order, and distinct even when sanitization/truncation produces identical slugs.

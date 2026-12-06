@@ -146,6 +146,7 @@ func redactedConfigPath(path []string) bool {
 	return (!integration && !common) ||
 		(len(path) == 3 && path[0] == "extensions" && key == "options") ||
 		(len(path) >= 2 && path[len(path)-2] == "connection" && key == "args") ||
+		(len(path) >= 2 && path[len(path)-2] == "connection" && key == "url") ||
 		(len(path) >= 3 && path[len(path)-3] == "env" && key == "value")
 }
 

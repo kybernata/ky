@@ -138,7 +138,7 @@ can therefore reveal a dangling active override as an attributable error.
 
 This configuration service itself never launches, authenticates or contacts
 anything. The shared runtime consumes its startup/reopen snapshot for
-[standalone stdio MCP tools](../README.md#local-mcp-tools); offline inspection
+[standalone MCP tools](../README.md#local-mcp-tools); offline inspection
 does not activate them. Skills and executable hooks are separate consumers,
 not protocol work performed by configuration loading. No watcher, installer,
 secret store or project executable discovery is added.
@@ -161,8 +161,18 @@ skills:
 
 A main-file `mcp: {servers: {search: {enabled: false}}}` keeps that connection
 but disables the entry. A second fragment defining another server retains both.
-Only local `stdio` connections are typed initially; remote transports/auth fields
-are rejected rather than implying runtime support. The old flat/alias spellings
+Connections discriminate local `stdio` processes from `streamable_http` endpoints
+with `url` and explicit `auth: {type: none}` or
+`auth: {type: bearer, token: {from_env: VARIABLE}}`. Each variant rejects the
+other's fields; executable extensions require stdio. A connection still replaces
+atomically, including all authentication fields, with the same contributor chain.
+Both the overlay schema and composed schema validate these complete variants.
+URLs require absolute HTTP(S) without userinfo/fragment; nonsecret queries remain
+supported. Effective inspection conservatively redacts the URL and never resolves
+environment references. OAuth/login/refresh are not part of this contract.
+See [remote tools](../README.md#remote-streamable-http-tools) for tested protocol
+versions, transport security, cancellation and no-replay boundaries.
+The old flat/alias spellings
 are not interpreted as registrations (arbitrary private top-level keys remain valid).
 `env` entries contain exactly one string `value` (including an explicit empty
 string) or nonempty `from_env`. Loading never reads those environment variables

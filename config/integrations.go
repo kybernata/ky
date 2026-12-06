@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"reflect"
 	"strings"
 
@@ -36,7 +37,7 @@ type ExtensionConfig struct {
 	Options    map[string]any `yaml:"options,omitempty"`
 }
 
-// Connection is an atomic local process definition, not a shell command.
+// Connection is an atomic stdio process or Streamable HTTP endpoint definition.
 // Relative command paths containing a separator are relative to the defining
 // file; bare commands use PATH. Consumers must not use an incidental cwd.
 type Connection struct {
@@ -44,6 +45,15 @@ type Connection struct {
 	Command   string                 `yaml:"command"`
 	Args      []string               `yaml:"args,omitempty"`
 	Env       map[string]Environment `yaml:"env,omitempty"`
+	URL       string                 `yaml:"url,omitempty"`
+	Auth      *MCPAuth               `yaml:"auth,omitempty"`
+}
+
+// MCPAuth deliberately excludes interactive OAuth, which has a separate lifecycle.
+// Bearer tokens are environment references resolved only during activation.
+type MCPAuth struct {
+	Type  string       `yaml:"type"`
+	Token *Environment `yaml:"token,omitempty"`
 }
 
 // Environment is exactly one literal or environment reference. Neither is
@@ -165,11 +175,40 @@ func validateShape(n *yaml.Node, typ reflect.Type, path []string, origin Origin)
 	}
 	switch typ {
 	case reflect.TypeFor[Connection]():
-		if v := field(n, "transport"); v == nil || v.Value != "stdio" {
-			return configError(appendPath(path, "transport"), origin, "requires supported transport stdio (remote transports are not implemented)")
+		transport := field(n, "transport")
+		if transport == nil || (transport.Value != "stdio" && (transport.Value != "streamable_http" || path[0] != "mcp")) {
+			return configError(appendPath(path, "transport"), origin, "requires supported transport (extensions require stdio)")
 		}
-		if v := field(n, "command"); v == nil || strings.TrimSpace(v.Value) == "" {
-			return configError(appendPath(path, "command"), origin, "requires a nonempty command in this complete connection")
+		for _, key := range []string{"command", "args", "env", "url", "auth"} {
+			processField := key == "command" || key == "args" || key == "env"
+			if field(n, key) != nil && processField != (transport.Value == "stdio") {
+				return configError(appendPath(path, key), origin, "field is incompatible with transport")
+			}
+		}
+		if transport.Value == "stdio" {
+			if v := field(n, "command"); v == nil || strings.TrimSpace(v.Value) == "" {
+				return configError(appendPath(path, "command"), origin, "requires a nonempty command in this complete connection")
+			}
+		} else {
+			v := field(n, "url")
+			var endpoint *url.URL
+			if v != nil {
+				endpoint, _ = url.Parse(v.Value)
+			}
+			if endpoint == nil || (endpoint.Scheme != "https" && endpoint.Scheme != "http") || endpoint.Hostname() == "" || endpoint.User != nil || endpoint.Fragment != "" || strings.Contains(v.Value, "#") {
+				return configError(appendPath(path, "url"), origin, "requires an absolute HTTP(S) URL without userinfo or fragment")
+			}
+			if field(n, "auth") == nil {
+				return configError(appendPath(path, "auth"), origin, "requires explicit auth type none or bearer")
+			}
+		}
+	case reflect.TypeFor[MCPAuth]():
+		mode, token := field(n, "type"), field(n, "token")
+		if mode == nil || (mode.Value != "none" && mode.Value != "bearer") {
+			return fail("requires auth type none or bearer")
+		}
+		if mode.Value == "none" && token != nil || mode.Value == "bearer" && (token == nil || field(token, "from_env") == nil || field(token, "value") != nil) {
+			return fail("none forbids token; bearer requires token with only from_env")
 		}
 	case reflect.TypeFor[Environment]():
 		literal, variable := field(n, "value"), field(n, "from_env")
