@@ -22,7 +22,7 @@ import (
 // Connect discovers a startup snapshot of tools. An unavailable server does not
 // disable other servers or ordinary Ky tools. shutdown must run after work joins.
 // Configuration loading and offline commands never call this function.
-func Connect(ctx context.Context, cfg config.MCPConfig, directory string, diagnostics io.Writer) (tools []application.Tool, shutdown func()) {
+func Connect(ctx context.Context, cfg config.MCPConfig, directory string, diagnostics io.Writer, namespace ...string) (tools []application.Tool, shutdown func()) {
 	var sessions []*protocol.ClientSession
 	shutdown = func() {
 		for _, session := range sessions {
@@ -46,7 +46,7 @@ func Connect(ctx context.Context, cfg config.MCPConfig, directory string, diagno
 			continue
 		}
 		startup, cancel := context.WithTimeout(ctx, 10*time.Second)
-		session, discovered, err := connect(startup, name, server.Connection, directory)
+		session, discovered, err := connect(startup, name, server.Connection, directory, namespace...)
 		cancel()
 		if err != nil {
 			// Never print SDK/exec errors or child stderr: those can contain
@@ -60,7 +60,7 @@ func Connect(ctx context.Context, cfg config.MCPConfig, directory string, diagno
 	return tools, shutdown
 }
 
-func connect(ctx context.Context, name string, connection *config.Connection, directory string) (*protocol.ClientSession, []application.Tool, error) {
+func connect(ctx context.Context, name string, connection *config.Connection, directory string, namespace ...string) (*protocol.ClientSession, []application.Tool, error) {
 	if connection == nil {
 		return nil, nil, errors.New("a connection is required")
 	}
@@ -77,7 +77,11 @@ func connect(ctx context.Context, name string, connection *config.Connection, di
 		transport, schemas = &protocol.IOTransport{Reader: local, Writer: local}, &local.schemaCapture
 	case "streamable_http":
 		var err error
-		transport, schemas, err = httpTransport(connection)
+		appName := "ky"
+		if len(namespace) > 0 {
+			appName = namespace[0]
+		}
+		transport, schemas, err = httpTransport(connection, appName, name)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -130,6 +134,9 @@ func connect(ctx context.Context, name string, connection *config.Connection, di
 			_ = local.Close()
 		}
 		reason := "protocol negotiation failed (check server configuration, endpoint and authentication)"
+		if connection.Auth != nil && connection.Auth.Type == "oauth" {
+			reason += "; OAuth: run mcp login for this server, then reopen/restart"
+		}
 		if ctx.Err() != nil {
 			reason = "startup canceled or timed out"
 		}
@@ -184,6 +191,9 @@ func connect(ctx context.Context, name string, connection *config.Connection, di
 						// or replay the call, including after server crash.
 						if ctx.Err() != nil {
 							return "", fmt.Errorf("MCP call canceled; outcome may be unknown, not retried: %w", ctx.Err())
+						}
+						if connection.Auth != nil && connection.Auth.Type == "oauth" {
+							return "", errors.New("MCP call failed; outcome may be unknown, not retried. If authorization expired, run mcp login for this server, then reopen/restart; permission denial may require service-side access")
 						}
 						return "", errors.New("MCP call failed (server/protocol unavailable); outcome may be unknown, not retried")
 					}

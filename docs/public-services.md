@@ -169,7 +169,13 @@ atomically, including all authentication fields, with the same contributor chain
 Both the overlay schema and composed schema validate these complete variants.
 URLs require absolute HTTP(S) without userinfo/fragment; nonsecret queries remain
 supported. Effective inspection conservatively redacts the URL and never resolves
-environment references. OAuth/login/refresh are not part of this contract.
+environment references. Native `auth.type: oauth` requires an atomic registration
+record (`type: dynamic`, or issuer-bound `type: preregistered` with `client_id`),
+and an exact `redirect_uri` on `http://127.0.0.1:<port>/<path>`.
+OAuth endpoints require HTTPS except loopback HTTP. Credentials remain outside
+configuration; loading and explaining OAuth never logs in, refreshes or contacts
+an endpoint. See [MCP OAuth](mcp-oauth.md) for the shared operator lifecycle and
+private-file boundary. These definitions are included in both schema views.
 See [remote tools](../README.md#remote-streamable-http-tools) for tested protocol
 versions, transport security, cancellation and no-replay boundaries.
 The old flat/alias spellings

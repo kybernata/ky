@@ -38,12 +38,36 @@
       "additionalProperties": false,
       "required": ["type"],
       "properties": {
-        "type": {"type": "string", "enum": ["none", "bearer"]},
-        "token": {"$ref": "#/$defs/Environment", "required": ["from_env"], "properties": {"value": false}}
+        "type": {"type": "string", "enum": ["none", "bearer", "oauth"]},
+        "token": {"$ref": "#/$defs/Environment", "required": ["from_env"], "properties": {"value": false}},
+        "registration": {"$ref": "#/$defs/OAuthRegistration"}
       },
       "oneOf": [
-        {"properties": {"type": {"const": "none"}, "token": false}},
-        {"required": ["token"], "properties": {"type": {"const": "bearer"}}}
+        {"properties": {"type": {"const": "none"}, "token": false, "registration": false}},
+        {"required": ["token"], "properties": {"type": {"const": "bearer"}, "registration": false}},
+        {"required": ["registration"], "properties": {"type": {"const": "oauth"}, "token": false}}
+      ]
+    },
+    "OAuthRegistration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "redirect_uri"],
+      "properties": {
+        "type": {"type": "string", "enum": ["dynamic", "preregistered"]},
+        "client_id": {"type": "string", "pattern": "\\S"},
+        "issuer": {"type": "string", "format": "uri"},
+        "redirect_uri": {"type": "string", "format": "uri"},
+        "listen_address": {"type": "string", "pattern": ":([1-9][0-9]*)$"},
+        "tls_cert_file": {"type": "string", "pattern": "^/"},
+        "tls_key_file": {"type": "string", "pattern": "^/"}
+      },
+      "allOf": [{"oneOf": [
+        {"properties": {"redirect_uri": {"pattern": "^http://127\\.0\\.0\\.1:[1-9][0-9]*/[^?#]*$"}, "listen_address": false, "tls_cert_file": false, "tls_key_file": false}},
+        {"required": ["listen_address", "tls_cert_file", "tls_key_file"], "properties": {"redirect_uri": {"pattern": "^https://[^/?#@]+/[^?#]*$"}}}
+      ]}],
+      "oneOf": [
+        {"properties": {"type": {"const": "dynamic"}, "client_id": false, "issuer": false}},
+        {"required": ["client_id", "issuer"], "properties": {"type": {"const": "preregistered"}}}
       ]
     },
     "TransformHook": {

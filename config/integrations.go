@@ -2,8 +2,11 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"net/url"
+	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -49,11 +52,26 @@ type Connection struct {
 	Auth      *MCPAuth               `yaml:"auth,omitempty"`
 }
 
-// MCPAuth deliberately excludes interactive OAuth, which has a separate lifecycle.
+// MCPAuth selects a credential route; OAuth login is an explicit operator action.
 // Bearer tokens are environment references resolved only during activation.
 type MCPAuth struct {
-	Type  string       `yaml:"type"`
-	Token *Environment `yaml:"token,omitempty"`
+	Type         string             `yaml:"type"`
+	Token        *Environment       `yaml:"token,omitempty"`
+	Registration *OAuthRegistration `yaml:"registration,omitempty"`
+}
+
+// OAuthRegistration chooses DCR or an issuer-bound pre-registered public client.
+// HTTP redirects use IPv4 loopback. HTTPS callbacks explicitly select a local
+// listener and existing TLS files; loading configuration never reads those files.
+type OAuthRegistration struct {
+	Type        string `yaml:"type"`
+	ClientID    string `yaml:"client_id,omitempty"`
+	Issuer      string `yaml:"issuer,omitempty"`
+	RedirectURI string `yaml:"redirect_uri"`
+	// Omit absent additions from JSON to preserve existing credential bindings.
+	ListenAddress string `yaml:"listen_address,omitempty" json:",omitempty"`
+	TLSCertFile   string `yaml:"tls_cert_file,omitempty" json:",omitempty"`
+	TLSKeyFile    string `yaml:"tls_key_file,omitempty" json:",omitempty"`
 }
 
 // Environment is exactly one literal or environment reference. Neither is
@@ -199,16 +217,55 @@ func validateShape(n *yaml.Node, typ reflect.Type, path []string, origin Origin)
 				return configError(appendPath(path, "url"), origin, "requires an absolute HTTP(S) URL without userinfo or fragment")
 			}
 			if field(n, "auth") == nil {
-				return configError(appendPath(path, "auth"), origin, "requires explicit auth type none or bearer")
+				return configError(appendPath(path, "auth"), origin, "requires explicit auth type none, bearer or oauth")
+			}
+			if a := field(n, "auth"); a != nil && field(a, "type") != nil && field(a, "type").Value == "oauth" && !secureOAuthURL(endpoint) {
+				return configError(appendPath(path, "url"), origin, "OAuth requires HTTPS or loopback HTTP")
 			}
 		}
 	case reflect.TypeFor[MCPAuth]():
 		mode, token := field(n, "type"), field(n, "token")
-		if mode == nil || (mode.Value != "none" && mode.Value != "bearer") {
-			return fail("requires auth type none or bearer")
+		if mode == nil || (mode.Value != "none" && mode.Value != "bearer" && mode.Value != "oauth") {
+			return fail("requires auth type none, bearer or oauth")
 		}
-		if mode.Value == "none" && token != nil || mode.Value == "bearer" && (token == nil || field(token, "from_env") == nil || field(token, "value") != nil) {
+		if mode.Value != "bearer" && token != nil || mode.Value == "bearer" && (token == nil || field(token, "from_env") == nil || field(token, "value") != nil) {
 			return fail("none forbids token; bearer requires token with only from_env")
+		}
+		if (mode.Value == "oauth") != (field(n, "registration") != nil) {
+			return fail("only oauth requires registration")
+		}
+	case reflect.TypeFor[OAuthRegistration]():
+		var r OAuthRegistration
+		_ = n.Decode(&r)
+		u, err := url.Parse(r.RedirectURI)
+		if err != nil || u.Hostname() == "" || u.Path == "" || u.User != nil || u.RawQuery != "" || strings.ContainsAny(r.RedirectURI, "?#") {
+			return fail("requires exact loopback HTTP or explicitly configured HTTPS callback")
+		}
+		switch u.Scheme {
+		case "http":
+			if u.Hostname() != "127.0.0.1" || u.Port() == "" || u.Port() == "0" || field(n, "listen_address") != nil || field(n, "tls_cert_file") != nil || field(n, "tls_key_file") != nil {
+				return fail("HTTP callback requires exact IPv4 loopback port and no TLS/listener overrides")
+			}
+		case "https":
+			_, port, err := net.SplitHostPort(r.ListenAddress)
+			number, portErr := strconv.Atoi(port)
+			if err != nil || portErr != nil || number < 1 || number > 65535 || !filepath.IsAbs(r.TLSCertFile) || !filepath.IsAbs(r.TLSKeyFile) {
+				return fail("HTTPS callback requires listen_address with fixed port and absolute tls_cert_file/tls_key_file")
+			}
+		default:
+			return fail("callback requires loopback HTTP or HTTPS")
+		}
+		if r.Type != "dynamic" && r.Type != "preregistered" {
+			return fail("requires dynamic or preregistered registration")
+		}
+		if r.Type == "dynamic" && (field(n, "client_id") != nil || field(n, "issuer") != nil) {
+			return fail("dynamic registration forbids client_id and issuer")
+		}
+		if r.Type == "preregistered" {
+			issuer, err := url.Parse(r.Issuer)
+			if strings.TrimSpace(r.ClientID) == "" || err != nil || !secureOAuthURL(issuer) || issuer.RawQuery != "" {
+				return fail("preregistered requires client_id and secure issuer")
+			}
 		}
 	case reflect.TypeFor[Environment]():
 		literal, variable := field(n, "value"), field(n, "from_env")
@@ -253,6 +310,10 @@ func configError(path []string, origin Origin, reason string) error {
 		}
 	}
 	return fmt.Errorf("config %s %s key %s: %s", origin.Source, origin.Path, strings.Join(path, "."), reason)
+}
+
+func secureOAuthURL(u *url.URL) bool {
+	return u != nil && u.Hostname() != "" && u.User == nil && u.Fragment == "" && (u.Scheme == "https" || u.Scheme == "http" && (u.Hostname() == "127.0.0.1" || u.Hostname() == "localhost" || u.Hostname() == "::1"))
 }
 
 func appendPath(path []string, key string) []string {

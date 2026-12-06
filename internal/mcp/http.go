@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,8 +15,9 @@ import (
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func httpTransport(connection *config.Connection) (protocol.Transport, *schemaCapture, error) {
+func httpTransport(connection *config.Connection, identity ...string) (protocol.Transport, *schemaCapture, error) {
 	var token string
+	var credentialToken func(context.Context) (string, error)
 	if connection.Auth == nil {
 		return nil, nil, errors.New("HTTP requires explicit authentication configuration")
 	}
@@ -29,6 +31,22 @@ func httpTransport(connection *config.Connection) (protocol.Transport, *schemaCa
 		if strings.TrimSpace(token) == "" || strings.ContainsAny(token, "\r\n") {
 			return nil, nil, errors.New("bearer environment reference is missing, empty or invalid")
 		}
+	case "oauth":
+		if len(identity) != 2 {
+			return nil, nil, errors.New("OAuth requires application and server identity")
+		}
+		store, err := storeFor(identity[0], identity[1], connection)
+		if err != nil {
+			return nil, nil, err
+		}
+		c, err := store.read()
+		if err != nil {
+			return nil, nil, err
+		}
+		if c == nil || c.Token == nil {
+			return nil, nil, errAuthRequired
+		}
+		credentialToken = func(ctx context.Context) (string, error) { return oauthCredential(ctx, store, c.Generation) }
 	default:
 		return nil, nil, errors.New("unsupported HTTP authentication type")
 	}
@@ -37,7 +55,7 @@ func httpTransport(connection *config.Connection) (protocol.Transport, *schemaCa
 		Endpoint: connection.URL, DisableStandaloneSSE: true,
 		// No OAuthHandler: 401/403 must not trigger auth or replay a POST.
 		HTTPClient: &http.Client{
-			Transport: &schemaHTTP{base: http.DefaultTransport, schemas: schemas, token: token},
+			Transport: &schemaHTTP{base: http.DefaultTransport, schemas: schemas, token: token, credentialToken: credentialToken},
 			// A redirect must not change the selected endpoint or resend a tool.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
@@ -47,9 +65,10 @@ func httpTransport(connection *config.Connection) (protocol.Transport, *schemaCa
 // Observe only discovery responses at the HTTP boundary. Do not wrap the SDK
 // Connection: that would hide its protocol/session/cancellation interfaces.
 type schemaHTTP struct {
-	base    http.RoundTripper
-	schemas *schemaCapture
-	token   string
+	base            http.RoundTripper
+	schemas         *schemaCapture
+	token           string
+	credentialToken func(context.Context) (string, error)
 }
 
 func (h *schemaHTTP) RoundTrip(request *http.Request) (*http.Response, error) {
@@ -78,8 +97,16 @@ func (h *schemaHTTP) RoundTrip(request *http.Request) (*http.Response, error) {
 		}
 	}
 	request = request.Clone(request.Context())
-	if h.token != "" {
-		request.Header.Set("Authorization", "Bearer "+h.token)
+	token := h.token
+	if h.credentialToken != nil {
+		var err error
+		token, err = h.credentialToken(request.Context())
+		if err != nil {
+			return nil, err
+		}
+	}
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
 	}
 	response, err := h.base.RoundTrip(request)
 	if err != nil {

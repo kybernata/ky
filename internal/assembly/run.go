@@ -12,8 +12,10 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"text/template"
 
 	"golang.org/x/term"
@@ -64,10 +66,28 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 	if len(args) > 0 && args[0] == "retained-history" {
 		return retainedHistory(ctx, args[1:], os.Stdin, out, stderr)
 	}
+	if len(args) > 0 && args[0] == "mcp" {
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+		defer stop()
+		resolver, err := asset.New(spec.Assets)
+		if err != nil {
+			return err
+		}
+		cfg, err := config.Load(resolver)
+		if err != nil {
+			return err
+		}
+		integrations, err := cfg.Integrations()
+		if err != nil {
+			return err
+		}
+		return mcp.Operate(ctx, integrations.MCP, name, args[1:], out)
+	}
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	flags.Usage = func() {
 		_, _ = fmt.Fprintf(stderr, "Usage: %s [flags]\n       %s debug-recent-errors [flags] (offline JSON export)\n       %s cleanup-runtime --directory <absolute-dir> [--after <next>] (offline discovery maintenance)\n       %s retained-history --store <absolute-dir> [--conversation <id>] (read-only saved history)\n", name, name, name, name)
+		_, _ = fmt.Fprintf(stderr, "       %s mcp status [server] | mcp login <server> | mcp logout <server> (operator OAuth lifecycle)\n", name)
 		flags.PrintDefaults()
 	}
 	root := os.Getenv("XDG_STATE_HOME")
@@ -390,7 +410,7 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 			}
 		}
 	}
-	mcpTools, closeMCP := mcp.Connect(termination.ctx, integrations.MCP, session.Directory, stderr)
+	mcpTools, closeMCP := mcp.Connect(termination.ctx, integrations.MCP, session.Directory, stderr, name)
 	extensions.Tools = append(extensions.Tools, mcpTools...)
 	tools, err := toolRegistrations(extensions.Tools)
 	if err != nil {

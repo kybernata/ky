@@ -41,6 +41,60 @@ func TestMCPReadFileProcess(_ *testing.T) {
 	os.Exit(0)
 }
 
+func TestMCPOperationsPrecedeRuntime(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("XDG_DATA_HOME", filepath.Join(root, "credentials"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(root, "history"))
+	configHome := filepath.Join(root, "config")
+	if err := os.MkdirAll(filepath.Join(configHome, "branded"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(configHome, "branded", "config.yaml"), []byte(`model: no-inference-route
+mcp:
+  servers:
+    remote:
+      connection:
+        transport: streamable_http
+        url: https://resource.invalid/mcp
+        auth:
+          type: oauth
+          registration: {type: dynamic, redirect_uri: 'http://127.0.0.1:49151/oauth/callback'}
+    files:
+      connection: {transport: stdio, command: must-not-run}
+extensions:
+  observe:
+    connection: {transport: stdio, command: must-not-run}
+    hooks: {subscriptions: [execution.state]}
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, diagnostics bytes.Buffer
+	spec := application.Spec{
+		Assets: asset.Options{Name: "branded", ConfigHome: configHome}, Stdout: &out, Stderr: &diagnostics,
+		Extend: func(application.Services) (application.Extensions, error) {
+			t.Fatal("MCP operator command invoked extensions")
+			return application.Extensions{}, nil
+		},
+	}
+	frontend := Frontend{Run: func(context.Context, *harness.Engine, string) error {
+		t.Fatal("operator command entered frontend")
+		return nil
+	}}
+	for _, args := range [][]string{{"mcp", "status"}, {"mcp", "--help"}} {
+		if err := Run(t.Context(), args, spec, frontend); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !strings.Contains(out.String(), `"credential_state":"auth_required"`) || !strings.Contains(out.String(), `"offline":true`) || strings.Contains(out.String(), "resource.invalid") {
+		t.Fatal("offline MCP status missing or leaked endpoint")
+	}
+	for _, path := range []string{filepath.Join(root, "history"), filepath.Join(root, "credentials")} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("offline command created runtime state at %s", path)
+		}
+	}
+}
+
 // Set KY_TEST_MCP_FILESYSTEM to an installed, unmodified
 // @modelcontextprotocol/server-filesystem/dist/index.js to run the same end to
 // end contract against that non-Ky server as well as the normal process fixture.

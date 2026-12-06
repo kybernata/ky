@@ -181,6 +181,66 @@ func TestHTTPAtomicCompositionAndOfflineInspection(t *testing.T) {
 	}
 }
 
+func TestOAuthConnectionComposition(t *testing.T) {
+	const oauth = `mcp: {servers: {docs: {connection: {transport: streamable_http, url: 'https://docs.invalid/mcp', auth: {type: oauth, registration: {type: dynamic, redirect_uri: 'http://127.0.0.1:49151/callback'}}}}}}`
+	for _, main := range []string{`mcp: {servers: {docs: {enabled: false}}}`, `mcp: {servers: {docs: {connection: {transport: streamable_http, url: 'https://other.invalid', auth: {type: none}}}}}`} {
+		c, err := config.Load(integrationResolver(t, "", main, map[string]string{"10-oauth.yaml": oauth}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		i, err := c.Integrations()
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := i.MCP.Servers["docs"]
+		if !s.Enabled && (s.Connection.Auth.Type != "oauth" || s.Connection.Auth.Registration.Type != "dynamic") || s.Enabled && (s.Connection.Auth.Type != "none" || s.Connection.Auth.Registration != nil) {
+			t.Fatal("atomic auth replacement or independent disable lost")
+		}
+		var out bytes.Buffer
+		if err := c.Explain(&out); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(out.String(), "docs.invalid") || !strings.Contains(out.String(), "10-oauth.yaml") {
+			t.Fatal("OAuth provenance or endpoint redaction lost")
+		}
+	}
+}
+
+func TestHTTPSOAuthCallbackConfiguration(t *testing.T) {
+	const registration = `{type: dynamic, redirect_uri: 'https://callback.invalid:49152/oauth/callback', listen_address: '0.0.0.0:49152', tls_cert_file: '/not-read/cert.pem', tls_key_file: '/not-read/key.pem'}`
+	for _, candidate := range []string{
+		registration,
+		strings.Replace(registration, "0.0.0.0:49152", "127.0.0.1:49152", 1),
+		strings.Replace(registration, "callback.invalid:49152", "callback.invalid", 1),
+	} {
+		c, err := config.Load(integrationResolver(t, "", "mcp: {servers: {docs: {connection: {transport: streamable_http, url: 'https://docs.invalid/mcp', auth: {type: oauth, registration: "+candidate+"}}}}}", nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		i, err := c.Integrations()
+		if err != nil || i.MCP.Servers["docs"].Connection.Auth.Registration.TLSKeyFile != "/not-read/key.pem" {
+			t.Fatal("offline HTTPS callback configuration lost")
+		}
+		var out bytes.Buffer
+		if err := c.Explain(&out); err != nil || !strings.Contains(out.String(), "listen_address") {
+			t.Fatal("offline callback inspection failed")
+		}
+	}
+	for _, candidate := range []string{
+		strings.Replace(registration, "https://", "http://", 1),
+		strings.Replace(registration, "0.0.0.0:49152", "0.0.0.0:0", 1),
+		strings.Replace(registration, "0.0.0.0:49152", "0.0.0.0:65536", 1),
+		strings.Replace(registration, ", tls_key_file: '/not-read/key.pem'", "", 1),
+		strings.Replace(registration, "'/not-read/key.pem'", "'relative.pem'", 1),
+		strings.Replace(registration, "/oauth/callback'", "/oauth/callback?secret'", 1),
+	} {
+		_, err := config.Load(integrationResolver(t, "", "mcp: {servers: {docs: {connection: {transport: streamable_http, url: 'https://docs.invalid/mcp', auth: {type: oauth, registration: "+candidate+"}}}}}", nil))
+		if err == nil {
+			t.Fatal("incomplete or insecure callback accepted")
+		}
+	}
+}
+
 func TestHTTPConnectionValidationIncludesDisabledAndOverriddenFragments(t *testing.T) {
 	for _, connection := range []string{
 		`{transport: streamable_http, url: 'https://docs.invalid', auth: {type: none}, command: forbidden}`,
@@ -193,6 +253,11 @@ func TestHTTPConnectionValidationIncludesDisabledAndOverriddenFragments(t *testi
 		`{transport: streamable_http, url: 'file:///never-print', auth: {type: none}}`,
 		`{transport: streamable_http, url: 'https://docs.invalid'}`,
 		`{transport: streamable_http, url: 'https://docs.invalid', auth: {type: oauth}}`,
+		`{transport: streamable_http, url: 'https://docs.invalid', auth: {type: oauth, registration: {type: dynamic, redirect_uri: 'https://never-print.invalid/callback'}}}`,
+		`{transport: streamable_http, url: 'https://docs.invalid', auth: {type: oauth, registration: {type: dynamic, redirect_uri: 'http://127.0.0.1:49001/callback?never-print'}}}`,
+		`{transport: streamable_http, url: 'https://docs.invalid', auth: {type: oauth, registration: {type: dynamic, client_id: never-print, redirect_uri: 'http://127.0.0.1:49001/callback'}}}`,
+		`{transport: streamable_http, url: 'https://docs.invalid', auth: {type: oauth, registration: {type: preregistered, client_id: never-print, redirect_uri: 'http://127.0.0.1:49001/callback'}}}`,
+		`{transport: streamable_http, url: 'http://never-print.invalid', auth: {type: oauth, registration: {type: dynamic, redirect_uri: 'http://127.0.0.1:49001/callback'}}}`,
 		`{transport: streamable_http, url: 'https://docs.invalid', auth: {type: none, token: {from_env: TOKEN}}}`,
 		`{transport: streamable_http, url: 'https://docs.invalid', auth: {type: bearer, token: {value: never-print}}}`,
 		`{transport: streamable_http, url: 'https://docs.invalid', auth: {type: bearer}}`,

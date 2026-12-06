@@ -176,7 +176,7 @@ managed; other source-build platforms only guarantee direct-child cleanup.
 Cancellation or transport loss can leave an effect unknown: Ky never reconnects
 or automatically replays the call. Intentional resume retains history and the
 existing unknown-tool recovery semantics, not live server state. Tool-list hot
-reload, OAuth and MCP management commands are not implemented.
+reload and same-execution reconnect are not implemented.
 
 #### Remote Streamable HTTP tools
 
@@ -196,9 +196,10 @@ mcp:
 
 For an already-issued bearer token use
 `auth: {type: bearer, token: {from_env: DOCS_MCP_TOKEN}}`. Tokens resolve only on
-activation, never during help/history/config/model inspection. No browser,
-credential store, login, refresh or OAuth lifecycle is implemented. A missing
-token or rejected authentication leaves only that server unavailable. Inference
+activation, never during help/history/config/model inspection. Native OAuth with
+durable credentials and explicit `mcp login/status/logout` is also available;
+see [MCP OAuth](docs/mcp-oauth.md) for configuration, headless login and limits.
+A missing token or rejected authentication leaves only that server unavailable. Inference
 credentials are not reused. Use HTTPS for remote/protected traffic: explicitly
 configured HTTP is supported but does not protect bearer credentials in transit.
 
@@ -222,7 +223,7 @@ not full-MCP compliance or qualification of every server/version. No deprecated
 separate `/sse` transport, resources, prompts, standalone notification GET stream,
 sampling, elicitation or roots are enabled.
 
-HTTP 401/403 does not trigger authorization or repeat a tool POST. The SDK's
+HTTP 401/403 does not trigger interactive authorization or repeat a tool POST. The SDK's
 implicit header-mismatch tool recall is refused; its definition refresh does not
 authorize another send. The startup snapshot stays fixed; reopen to rediscover
 for future work. Cancellation, truncated responses, transport errors and expired
