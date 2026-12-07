@@ -51,6 +51,10 @@ type State struct {
 	PendingSwitch *ModelPair `json:"pending_switch,omitempty"`
 
 	Integrations []application.IntegrationStatus `json:"integrations,omitempty"`
+	// Application names the assembled application (ky, or a brand such as xy).
+	// It is a self-reported label for readers of the shared discovery
+	// directory, not an identity proof or an access grant.
+	Application string `json:"application,omitempty"`
 }
 
 // Engine serializes complete-message delivery and owns local tool execution.
@@ -105,6 +109,8 @@ type Engine struct {
 	extraDefinitions   []json.RawMessage
 	DiscoveryDirectory string
 	MessagingPort      string
+	// Application is reported in State; assembly sets the application name.
+	Application string
 	// ModelSource resolves offline provider/model switches, registered by
 	// assembly exactly like Compose or the messaging port. Nil leaves
 	// switching unsupported: a choice for embedded applications, not an error.
@@ -215,7 +221,7 @@ func (e *Engine) stateLocked() State {
 	for i, s := range e.integrations {
 		integrations[i] = detachedIntegration(s)
 	}
-	return State{Target: e.Target, Integrations: integrations, Session: e.Session, Active: e.active, Pending: len(e.queue), Partial: e.partial, Tool: e.tool, Phase: e.phase, LastError: e.lastErr, Retention: retention, RunID: e.run, HoldReason: e.hold, Compaction: e.compaction, PendingSwitch: e.pendingPairLocked()}
+	return State{Target: e.Target, Integrations: integrations, Session: e.Session, Active: e.active, Pending: len(e.queue), Partial: e.partial, Tool: e.tool, Phase: e.phase, LastError: e.lastErr, Retention: retention, RunID: e.run, HoldReason: e.hold, Compaction: e.compaction, PendingSwitch: e.pendingPairLocked(), Application: e.Application}
 }
 
 // Execute is shared by local Enter and the native control connection.

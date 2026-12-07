@@ -385,6 +385,7 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 		closeMCP()
 	}()
 	e.TerminalStatus = *terminalStatus
+	e.Application = name
 	// Preserve the invoked name (including kyl/xyl and custom symlinks), not
 	// the application asset namespace or a symlink-resolved binary identity.
 	if executable, err := exec.LookPath(os.Args[0]); err == nil {

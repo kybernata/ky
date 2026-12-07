@@ -105,6 +105,8 @@ Default histories are `$XDG_STATE_HOME/<name>` or `~/.local/state/<name>`.
 `--store` remains explicit, and no histories are migrated. Native discovery and
 protocols remain shared between Ky and Xy under the existing OS-account runtime
 directory. Separate histories are not a sandbox or separate access grants.
+Each owner reports its application name as `application` in its native
+state, so a reader of the shared directory can tell Xy owners from Ky owners.
 
 ## Composition is once per work run
 

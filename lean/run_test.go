@@ -78,6 +78,10 @@ func TestHeadlessReadinessResumeAndCleanup(t *testing.T) {
 			cancel()
 			t.Fatal("unqualified readiness", err)
 		}
+		if state.Application != "ky" || descriptor.Initial.Application != "ky" {
+			cancel()
+			t.Fatalf("default application not published: state %q descriptor %q", state.Application, descriptor.Initial.Application)
+		}
 		if iteration == 1 && (state.Session.ID != previous.Session.ID || state.Store != previous.Store || state.Execution == previous.Execution) {
 			cancel()
 			t.Fatal("resume lost conversation or reused execution")
@@ -182,6 +186,72 @@ func awaitModel(t *testing.T, seen <-chan string, want string) {
 // A headless owner switches through the same socket a peer uses: admission is
 // pending while engaged, application lands at the run boundary, and evidence
 // names native_command rather than the local owner.
+// A branded owner shares the ky discovery directory and protocols, so readers
+// tell it apart only by the application it reports.
+func TestHeadlessPublishesBrandedApplication(t *testing.T) {
+	// Keep the socket path under the Unix limit; see the model-switch test.
+	runtime, err := os.MkdirTemp("", "kytest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(runtime) })
+	t.Setenv("XDG_RUNTIME_DIR", runtime)
+	spec := application.Spec{Assets: asset.Options{Name: "xy", ConfigHome: t.TempDir()}, Stdout: io.Discard, Stderr: io.Discard}
+	args := []string{"--headless", "--store", t.TempDir(), "--base-url", "https://provider.invalid", "--model", "fixture", "--key-env", ""}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- lean.Run(ctx, args, spec, noInput{}) }()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	var raw map[string]json.RawMessage
+	var descriptor struct {
+		Socket  string
+		Initial harness.State `json:"initial_state"`
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for descriptor.Socket == "" && time.Now().Before(deadline) {
+		matches, _ := filepath.Glob(filepath.Join(runtime, "ky", "*.json"))
+		if len(matches) > 0 {
+			b, err := os.ReadFile(matches[0])
+			if err == nil && json.Unmarshal(b, &raw) == nil && json.Unmarshal(b, &descriptor) == nil {
+				break
+			}
+		}
+		select {
+		case err := <-done:
+			done <- err
+			t.Fatalf("owner exited before readiness: %v", err)
+		default:
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if descriptor.Socket == "" {
+		t.Fatal("branded owner not published in the shared ky discovery directory")
+	}
+	if string(raw["protocol"]) != `"ky-local-v1"` || descriptor.Initial.Application != "xy" {
+		t.Fatalf("descriptor protocol %s application %q", raw["protocol"], descriptor.Initial.Application)
+	}
+	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", descriptor.Socket)
+	}}}
+	for _, path := range []string{"/v1/state", "/v2/state"} {
+		response, err := client.Get("http://ky" + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var state struct {
+			Application string `json:"application"`
+		}
+		err = json.NewDecoder(response.Body).Decode(&state)
+		_ = response.Body.Close()
+		if err != nil || state.Application != "xy" {
+			t.Fatalf("%s application %q: %v", path, state.Application, err)
+		}
+	}
+}
+
 func TestHeadlessModelSwitchThroughNativeSocket(t *testing.T) {
 	// The discovery path must stay short: the Unix socket lives under it, and
 	// t.TempDir's test-name directory can push the bind past the path limit.
