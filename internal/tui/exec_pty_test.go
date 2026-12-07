@@ -26,6 +26,9 @@ func TestRunApplicationBrandAndCancellation(t *testing.T) {
 	if os.Getenv("KY_TUI_APPLICATION_TEST") == "1" {
 		_, engine, _, _ := newFixtureModel(t)
 		engine.TerminalStatus = true
+		if _, err := engine.SetTitle(harness.TitleCommand{Caller: "fixture", ID: "name", Target: engine.Target, Title: "Renamed fixture session", ExpectedRevision: engine.State().Session.Title.Revision}); err != nil {
+			t.Fatal(err)
+		}
 		engine.Prompt = func(context.Context, string) (string, error) { return "", errors.New("fixture composition failure") }
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
@@ -76,6 +79,19 @@ func TestRunApplicationBrandAndCancellation(t *testing.T) {
 	}
 	if !strings.Contains(raw, ":app=ky:title=RXhhbXBsZSBBcHA=\x1b\\") {
 		t.Fatal("branded status title missing or not encoded")
+	}
+	// The rename reaches the window title on a real terminal, which is what a
+	// tab, pane or window menu reads. Whether the footer can hold the title
+	// depends on the fixture path's width, which follows TMPDIR, so the
+	// unit-level TestNativeTitleLeadsFooterAndWindow pins the footer instead.
+	if !strings.Contains(raw, "\x1b]2;Renamed fixture session\x07") {
+		t.Fatalf("native title never reached the terminal window title: %q", raw)
+	}
+	// The terminal's own title is saved before the program starts and
+	// restored after Bubble Tea clears the one it set.
+	push, cleared, pop := strings.Index(raw, "\x1b[22;0t"), strings.LastIndex(raw, "\x1b]2;\x07"), strings.LastIndex(raw, "\x1b[23;0t")
+	if push < 0 || cleared < push || pop < cleared {
+		t.Fatalf("terminal title was not saved, cleared and restored in order (push %d, clear %d, pop %d): %q", push, cleared, pop, raw)
 	}
 }
 

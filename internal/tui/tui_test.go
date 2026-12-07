@@ -166,6 +166,74 @@ func TestFooterPrefersCatalogDisplayNames(t *testing.T) {
 	}
 }
 
+// TestNativeTitleLeadsFooterAndWindow pins the two surfaces one native rename
+// reaches. The polled state, not the engine field, is what the frontend reads,
+// so a rename by another client appears without the TUI owning metadata. An
+// untitled conversation claims neither surface.
+func TestNativeTitleLeadsFooterAndWindow(t *testing.T) {
+	// The footer shows the session path relative to HOME. Rooting HOME at the
+	// temp directory keeps the path short however long TMPDIR is, so the
+	// 160-column cases measure the title rather than the environment.
+	t.Setenv("HOME", os.TempDir())
+	store, err := harness.OpenStore(t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	session, err := store.Create(t.TempDir(), "selected-model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := harness.NewEngine(store, harness.Provider{}, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = e.Close() }()
+	m := model{engine: e, draft: newDraft(true), view: viewport.New(viewport.WithWidth(160), viewport.WithHeight(20)), width: 160, termH: 30, follow: true}
+	m.refresh()
+	if got := ansi.Strip(m.footerRow(160)); strings.Contains(got, "·") {
+		t.Fatalf("untitled footer carries a title: %q", got)
+	}
+	if got := m.View().WindowTitle; got != "" {
+		t.Fatalf("untitled session set the terminal window title: %q", got)
+	}
+	if _, err := e.SetTitle(harness.TitleCommand{Caller: "test", ID: "name", Target: e.Target, Title: "Rename the renderer", ExpectedRevision: e.State().Session.Title.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	m.refresh()
+	if got := ansi.Strip(m.footerRow(160)); !strings.HasPrefix(got, "Rename the renderer · ") {
+		t.Fatalf("footer ignored the rename: %q", got)
+	}
+	if got := m.View().WindowTitle; got != "Rename the renderer" {
+		t.Fatalf("rename left the terminal window title: %q", got)
+	}
+	// Budget gives the title back before it hides where the session works.
+	if got := ansi.Strip(m.footerRow(30)); strings.Contains(got, "Rename") {
+		t.Fatalf("narrow footer kept the title over the path: %q", got)
+	}
+	if got := ansi.StringWidth(m.footerRow(30)); got > 30 {
+		t.Fatalf("narrow footer with a title overflowed: %d", got)
+	}
+	// Widths relative to the path pin the documented order: a frame that holds
+	// the path but not the title keeps the whole path, and the branch is given
+	// up before the title.
+	// A frame of right+N columns leaves the left group exactly N cells.
+	dir := dirLabel(e.Session.Directory)
+	lead := "Rename the renderer · " + dir
+	right := ansi.StringWidth(strings.TrimLeft(strings.TrimPrefix(ansi.Strip(m.footerRow(160)), lead), " ")) + 1
+	if got := ansi.Strip(m.footerRow(right + ansi.StringWidth(dir))); !strings.HasPrefix(got, dir+" ") {
+		t.Fatalf("narrow footer did not keep the whole path: %q", got)
+	}
+	m.branchOK, m.branch = true, "main"
+	if got := ansi.Strip(m.footerRow(right + ansi.StringWidth(lead))); !strings.HasPrefix(got, lead+" ") || strings.Contains(got, "(main)") {
+		t.Fatalf("branch was not given up before the title: %q", got)
+	}
+	// The deepest path component survives truncation.
+	if got := ansi.Strip(m.footerRow(right + 8)); !strings.Contains(got, filepath.Base(e.Session.Directory)+" ") {
+		t.Fatalf("truncated footer lost the deepest path component: %q", got)
+	}
+}
+
 func TestHistoryWheelPreservesDraftAndFollow(t *testing.T) {
 	store, err := harness.OpenStore(t.TempDir(), true)
 	if err != nil {

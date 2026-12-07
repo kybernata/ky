@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
+	"io"
 	"os"
 	"os/exec"
 	"strconv"
@@ -213,6 +214,12 @@ func RunApplication(ctx context.Context, e *harness.Engine, name string) error {
 	}
 	m.draft.Placeholder = "Message " + name + "…"
 	program := tea.NewProgram(m)
+	// Save the terminal's own window title (XTWINOPS push) and restore it after
+	// the program exits. Bubble Tea clears a title it set rather than
+	// restoring the previous one; terminals without the title stack ignore
+	// both sequences.
+	_, _ = io.WriteString(os.Stdout, "\x1b[22;0t")
+	defer func() { _, _ = io.WriteString(os.Stdout, "\x1b[23;0t") }()
 	done := make(chan struct{})
 	defer close(done)
 	go func() {
@@ -1937,6 +1944,14 @@ func trimLastRune(s string) string {
 	return string(r[:len(r)-1])
 }
 
+// sessionTitle is the conversation's native title as one printable line, or
+// empty while the conversation is untitled. It comes from the polled state
+// snapshot rather than the engine field, so a rename by another client shows up
+// on the next refresh and control characters never reach the frame.
+func (m model) sessionTitle() string {
+	return oneLine(m.state.Session.Title.Value)
+}
+
 func (m model) footerRow(width int) string {
 	dir := dirLabel(m.engine.Session.Directory)
 	branch := ""
@@ -1957,12 +1972,25 @@ func (m model) footerRow(width int) string {
 	leftBudget := width - ansi.StringWidth(right) - 1
 	left := ""
 	if leftBudget >= 4 {
-		left = dir + branch
-		if ansi.StringWidth(left) > leftBudget {
-			left = dir
+		// The native conversation title leads the left group when this session
+		// has one: it names the conversation, where the path names its
+		// location. What the budget cannot hold goes in this order — the branch
+		// is given up before the title is, and once the title cannot fit beside
+		// even the bare path, the group reverts to exactly what an untitled
+		// session shows, down to the truncated path that keeps its deepest
+		// component.
+		candidates := []string{dir + branch, dir}
+		if title := m.sessionTitle(); title != "" {
+			candidates = append([]string{title + " · " + dir + branch, title + " · " + dir}, candidates...)
 		}
-		if ansi.StringWidth(left) > leftBudget {
-			left = ansi.TruncateLeft(dir, leftBudget, "…")
+		// TruncateLeft removes the given number of cells from the left; the
+		// prefix takes one cell of what remains.
+		left = ansi.TruncateLeft(dir, ansi.StringWidth(dir)-leftBudget+1, "…")
+		for _, candidate := range candidates {
+			if ansi.StringWidth(candidate) <= leftBudget {
+				left = candidate
+				break
+			}
 		}
 	}
 	if left == "" {
@@ -2082,6 +2110,14 @@ func (m model) View() tea.View {
 	v := tea.NewView(body + sep + "\n" + composer + "\n" + secondary.wrap(m.footerRow(w)))
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeAllMotion
+	// A named conversation labels the window that shows it: tabs, panes and
+	// window menus read the title the owner was given. An untitled session
+	// writes nothing here, so the terminal keeps the title it chose. Bubble Tea
+	// clears a title it set when the program exits, and RunApplication then
+	// restores the title the terminal had before.
+	if title := m.sessionTitle(); title != "" {
+		v.WindowTitle = title
+	}
 	return v
 }
 

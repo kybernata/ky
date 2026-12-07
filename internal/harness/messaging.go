@@ -442,10 +442,14 @@ func (e *Engine) runTool(ctx context.Context, run string, call ToolCall, output 
 		if e.MessagingPort != "" {
 			backend = "port"
 		}
+		// The title is mutable native metadata: another client renames this
+		// conversation under the engine lock, so it is read from a snapshot
+		// rather than the engine field, and never as a half-applied value.
+		title := e.State().Session.Title.Value
 		return string(mustJSON(map[string]any{
 			"target": e.Target, "backend": backend, "run_id": run,
 			"tool_call_id": call.ID, "provider": e.Session.Provider, "model": e.Session.Model,
-			"ephemeral": e.Store.Ephemeral, "executable": e.Executable, "resume_command": e.ResumeCommand(),
+			"title": title, "ephemeral": e.Store.Ephemeral, "executable": e.Executable, "resume_command": e.ResumeCommand(),
 		})), nil
 	}
 	if name != "list_recipients" && name != "describe_recipient" && name != "send_message" && name != "inspect_message" && name != "reply" {

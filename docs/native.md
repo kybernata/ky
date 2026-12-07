@@ -223,7 +223,7 @@ Pending input is execution-bound. Close/resume never restores it, silently retar
 
 ### Sender recovery and model tools
 
-- `whoami({})` returns `{target:{store_id,conversation_id,execution_id},backend:"standalone"|"port"}` from the current owner, plus `run_id`, `tool_call_id`, `provider`, `model`, `executable`, `ephemeral` and `resume_command`. Conversation is the retained session/history ID; execution is the exclusive owner and changes on resume; run is the current scheduler-owned model/tool loop; tool-call identity is scoped to that run. Provider is empty for direct connections. The resume command addresses saved history through the invoked executable and absolute store path, excluding credentials, endpoints and invocation overrides; it is empty for ephemeral sessions or when executable identity is unavailable. Normal ownership and provider configuration still apply. It is read-only and local even when discovery or the selected integration is unavailable. Intentional resume retains store/conversation but reports the new execution. It does not bind the integration, invent an externally addressable handle, expose a provider request ID, or add metadata-write capabilities to native state.
+- `whoami({})` returns `{target:{store_id,conversation_id,execution_id},backend:"standalone"|"port"}` from the current owner, plus `run_id`, `tool_call_id`, `provider`, `model`, `title`, `executable`, `ephemeral` and `resume_command`. Conversation is the retained session/history ID; execution is the exclusive owner and changes on resume; run is the current scheduler-owned model/tool loop; tool-call identity is scoped to that run. Provider is empty for direct connections. `title` is the current native conversation title, empty while the Conversation is untitled; it is the saved value the next refresh reads, so a rename by another client is what a later call reports. Knowing it grants no rename: the tool still has no metadata-write capability. The resume command addresses saved history through the invoked executable and absolute store path, excluding credentials, endpoints and invocation overrides; it is empty for ephemeral sessions or when executable identity is unavailable. Normal ownership and provider configuration still apply. It is read-only and local even when discovery or the selected integration is unavailable. Intentional resume retains store/conversation but reports the new execution. It does not bind the integration, invent an externally addressable handle, expose a provider request ID, or add metadata-write capabilities to native state.
 - `list_recipients({})` enumerates the configured local discovery directory and verifies live v2 descriptors. Model results add `is_self` by exact store/conversation/execution equality, not cwd, model, label or store alone. Self remains included and sendable. Discovery neither creates an allowlist nor launches owners.
 - `send_message({to, text, when?})` binds runtime source/key, saves the intended command and target, then records `dispatch_entered` before making one POST. It returns admission, definite refusal, conflict or uncertainty promptly, never waits for a reply, and never falls back to another transport.
 - `inspect_message({reference})` reads local incoming evidence or refreshes the original outgoing key. It may find the same saved store/conversation through a resumed live owner, by reads only. It retains the old target and does not resend, release holds or retarget delivery. A refresh cannot regress included evidence. Locally captured refresh results remain inspectable in outgoing history.
@@ -309,6 +309,21 @@ store, Conversation or execution identity. This metadata has no Hub IDs or
 Hub display-override semantics. Full and lean Ky entry points share the
 implementation; dependent clients inherit only after intentionally upgrading
 Ky. Older owners lacking the capability remain valid read/message targets.
+
+Saved titles reach two more readers. `whoami` reports the current value as
+`title`, empty while untitled, so the agent answering about this chat names the
+conversation its owner gave it; the read grants no write, and the tool has no
+rename or revision capability. That is a disclosure change: a title was display
+metadata no model call needed, while a `whoami` result is model input and saved
+history like every other tool result. A name chosen for a sensitive conversation
+is therefore visible to the selected provider whenever the agent is asked about
+its session. The full TUI polls owner state, so a rename by any client appears
+without a restart: it leads the footer's left group and, when present, also
+becomes the terminal window title, where tabs and panes label themselves. An
+untitled session adds nothing to either surface, so the footer stays the working
+path and the terminal keeps the title it chose. Budget decides what the footer
+prints: a frame too narrow for title and path shows the path alone, and the
+deepest path component survives last. The lean inline frontend prints no title.
 
 ## Optional native model selection
 

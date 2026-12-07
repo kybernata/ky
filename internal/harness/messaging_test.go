@@ -608,6 +608,7 @@ func TestModelIdentitySelfDiscoveryAndResume(t *testing.T) {
 			ToolID        string         `json:"tool_call_id"`
 			Provider      string         `json:"provider"`
 			Model         string         `json:"model"`
+			Title         string         `json:"title"`
 			Ephemeral     bool           `json:"ephemeral"`
 			Executable    string         `json:"executable"`
 			ResumeCommand string         `json:"resume_command"`
@@ -639,7 +640,7 @@ func TestModelIdentitySelfDiscoveryAndResume(t *testing.T) {
 		if identity.Target != e.Target || identity.Backend != backend {
 			t.Fatalf("wrong local identity: %+v", identity)
 		}
-		if identity.Provider != e.Session.Provider || identity.Model != e.Session.Model || identity.Ephemeral != s.Ephemeral || identity.Executable != e.Executable || identity.ResumeCommand != e.ResumeCommand() {
+		if identity.Provider != e.Session.Provider || identity.Model != e.Session.Model || identity.Title != e.Session.Title.Value || identity.Ephemeral != s.Ephemeral || identity.Executable != e.Executable || identity.ResumeCommand != e.ResumeCommand() {
 			t.Fatalf("wrong session metadata: %+v", identity)
 		}
 		if discover {
@@ -659,6 +660,12 @@ func TestModelIdentitySelfDiscoveryAndResume(t *testing.T) {
 				t.Fatalf("self count %d", self)
 			}
 		}
+	}
+	// A named conversation reaches its own model through whoami; the untitled
+	// peer reports an empty title rather than a placeholder. The title is
+	// mutable native metadata, so a later resume must report the saved name.
+	if _, err := a.SetTitle(harness.TitleCommand{Caller: "test", ID: harness.ID(), Target: a.Target, Title: "Identity probe", ExpectedRevision: a.State().Session.Title.Revision}); err != nil {
+		t.Fatal(err)
 	}
 	probe(a, "standalone", true)
 	probe(b, "standalone", true)
