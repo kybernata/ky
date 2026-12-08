@@ -170,8 +170,8 @@ end in `.json`, so every `*.json` file is a complete entry. The folder has mode
 An application writes its entry on a normal run, after asset resolution and
 configuration loading succeed. `--help`, `--list`, `--history`,
 `--list-models`, `--print-models-example`, `--explain-config`,
-`debug-recent-errors`, `cleanup-runtime`, `retained-history` and `mcp …` never
-write it. A writer holds the lock, merges its own binary into `binaries`,
+`debug-recent-errors`, `cleanup-runtime`, `retained-history`, `mcp …` and
+`paths` never write it. A writer holds the lock, merges its own binary into `binaries`,
 drops listed binaries whose path no longer exists, and replaces the file with
 a rename. It rewrites the file only when the content changes, so the entry has
 no "last seen" time. The other fields come from the most recent writer. A
@@ -181,6 +181,19 @@ never stops the application: it prints one diagnostic and continues.
 Every field is self-reported. Treat an entry as a suggestion, not as an
 identity proof or an access grant. An entry can outlive its application; check
 that a listed binary still exists before you rely on it.
+
+### Self-description before the first run
+
+A binary can describe itself before it has a registry entry:
+`<binary> paths --json` (for example `ky paths --json` or `xyl paths --json`)
+prints one JSON document with the same `schema` and fields as the registry
+entry, except that one `executable` object (`{path, frontend}`) for the binary
+that answered replaces the `binaries` list. The command is offline and
+side-effect free: it opens no history store, registry, native discovery
+directory, provider or MCP connection. It resolves paths from the asset options
+only and does not load configuration, so a broken `config.yaml` changes neither
+its output nor its exit status. `--json` is required; it is the only output
+format.
 
 ## Composition is once per work run
 

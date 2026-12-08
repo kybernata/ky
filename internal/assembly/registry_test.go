@@ -278,6 +278,7 @@ func TestOfflinePathsWriteNoRegistryEntry(t *testing.T) {
 		{"cleanup-runtime", "--directory", t.TempDir()},
 		{"retained-history", "--store", store},
 		{"mcp", "status"},
+		{"paths", "--json"},
 	} {
 		for _, kind := range []string{"full", "lean"} {
 			frontend := Frontend{Kind: kind, Run: func(context.Context, *harness.Engine, string) error {

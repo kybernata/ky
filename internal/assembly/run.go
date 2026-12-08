@@ -65,6 +65,9 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 	if len(args) > 0 && args[0] == "cleanup-runtime" {
 		return cleanupRuntime(ctx, args[1:], out, stderr)
 	}
+	if len(args) > 0 && args[0] == "paths" {
+		return describePaths(args[1:], spec.Assets, frontend.Kind, out, stderr)
+	}
 	if len(args) > 0 && args[0] == "retained-history" {
 		return retainedHistory(ctx, args[1:], os.Stdin, out, stderr)
 	}
@@ -90,6 +93,7 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 	flags.Usage = func() {
 		_, _ = fmt.Fprintf(stderr, "Usage: %s [flags]\n       %s debug-recent-errors [flags] (offline JSON export)\n       %s cleanup-runtime --directory <absolute-dir> [--after <next>] (offline discovery maintenance)\n       %s retained-history --store <absolute-dir> [--conversation <id>] (read-only saved history)\n", name, name, name, name)
 		_, _ = fmt.Fprintf(stderr, "       %s mcp status [server] | mcp login <server> | mcp logout <server> (operator OAuth lifecycle)\n", name)
+		_, _ = fmt.Fprintf(stderr, "       %s paths --json (offline self-description: config, state and version)\n", name)
 		flags.PrintDefaults()
 	}
 	root, err := stateHome()

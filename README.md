@@ -450,7 +450,9 @@ Ask the agent about this chat's session or execution to use the read-only `whoam
 Both commands share configuration, assets, tools, storage, native v1/v2 contracts
 and resume semantics. They can reopen each other's saved conversations after the
 previous owner exits; they cannot concurrently own the same conversation.
-`--list`, `--history` and `debug-recent-errors` are available in both builds.
+`--list`, `--history`, `debug-recent-errors` and `paths --json` (an offline
+self-description, see [application registry](docs/application.md#application-registry))
+are available in both builds.
 There are no new execution, turn, tool or storage quotas.
 
 The inline frontend streams assistant text, prints tool arguments/results and

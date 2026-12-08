@@ -697,3 +697,34 @@ func TestPrivateToolCancellationAndNoReplay(t *testing.T) {
 		t.Fatalf("resuming retried interrupted work: calls=%d requests=%d", calls.Load(), requests.Load())
 	}
 }
+
+func TestPathsReportsEachPublicFrontend(t *testing.T) {
+	spec := applicationSpec(t)
+	writeFile(t, filepath.Join(spec.Assets.ConfigHome, "xy", "config.yaml"), "not: [valid")
+	for frontend, start := range map[string]func(Spec) error{
+		"full": func(spec Spec) error { return Run(context.Background(), []string{"paths", "--json"}, spec) },
+		"lean": func(spec Spec) error {
+			return lean.Run(context.Background(), []string{"paths", "--json"}, spec, strings.NewReader(""))
+		},
+	} {
+		var out bytes.Buffer
+		spec.Stdout = &out
+		if err := start(spec); err != nil {
+			t.Fatalf("%s: %v", frontend, err)
+		}
+		var description struct {
+			Application string
+			ConfigDir   string `json:"config_dir"`
+			Executable  struct{ Frontend string }
+		}
+		if err := json.Unmarshal(out.Bytes(), &description); err != nil {
+			t.Fatal(err)
+		}
+		if description.Application != "xy" || description.ConfigDir != filepath.Join(spec.Assets.ConfigHome, "xy") || description.Executable.Frontend != frontend {
+			t.Fatalf("%s: %s", frontend, out.String())
+		}
+	}
+	if entries, err := os.ReadDir(os.Getenv("XDG_STATE_HOME")); err != nil || len(entries) != 0 {
+		t.Fatalf("paths wrote state: %v, %v", entries, err)
+	}
+}
