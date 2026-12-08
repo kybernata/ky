@@ -27,6 +27,11 @@ type Options struct {
 	Embedded []Layer
 }
 
+// ReservedName is the one valid path component that cannot be a namespace:
+// it names the shared application registry folder beside the namespaces'
+// default history stores (docs/application.md, "Application registry").
+const ReservedName = "ky-applications"
+
 // Asset includes the selected bytes and their origin. Path is a disk path for
 // disk sources and a slash-relative asset name for embedded sources. A failed
 // selected-file read retains Source/Path; a missing optional asset has neither.
@@ -50,6 +55,9 @@ func New(options Options) (*Resolver, error) {
 	if !fs.ValidPath(options.Name) || options.Name == "." || strings.ContainsAny(options.Name, `/\`) {
 		return nil, errors.New("asset namespace must be one path component")
 	}
+	if options.Name == ReservedName {
+		return nil, fmt.Errorf("asset namespace %q is reserved for the application registry", ReservedName)
+	}
 	home := options.ConfigHome
 	if home == "" {
 		var err error
@@ -70,6 +78,10 @@ func New(options Options) (*Resolver, error) {
 	}
 	return &Resolver{user: filepath.Join(home, options.Name), share: options.ShareDir, embedded: append([]Layer(nil), options.Embedded...)}, nil
 }
+
+// UserDir returns the absolute user configuration folder of this namespace.
+// The folder may not exist.
+func (r *Resolver) UserDir() string { return r.user }
 
 func validName(name string) error {
 	if !fs.ValidPath(name) || name == "." || strings.Contains(name, `\`) {

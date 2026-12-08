@@ -441,3 +441,35 @@ func TestHeadlessRequiresNativeAPIAndOfflineHelpDoesNot(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestInlineRunRecordsLeanRegistryEntry(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state)
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
+	for _, key := range []string{"KY_PROVIDER", "KY_BASE_URL", "KY_MODEL", "KY_MESSAGING_PORT"} {
+		t.Setenv(key, "")
+	}
+	spec := application.Spec{Assets: asset.Options{ConfigHome: t.TempDir()}, Stdout: io.Discard, Stderr: io.Discard}
+	args := []string{"--ephemeral", "--plain", "--base-url", "https://provider.invalid", "--model", "fixture", "--key-env", ""}
+	if err := lean.Run(context.Background(), args, spec, strings.NewReader("")); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(state, asset.ReservedName, "ky.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entry struct {
+		Application string
+		Binaries    []struct{ Path, Frontend string }
+	}
+	if err := json.Unmarshal(b, &entry); err != nil {
+		t.Fatal(err)
+	}
+	executable, err := filepath.Abs(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry.Application != "ky" || len(entry.Binaries) != 1 || entry.Binaries[0].Path != executable || entry.Binaries[0].Frontend != "lean" {
+		t.Fatalf("entry = %s", b)
+	}
+}

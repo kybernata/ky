@@ -29,6 +29,7 @@ func Run(ctx context.Context, args []string, spec application.Spec, input io.Rea
 	}
 	var headless, plain bool
 	return assembly.Run(ctx, args, spec, assembly.Frontend{
+		Kind:    "lean",
 		Plugins: []application.Plugin{herdr.Plugin()},
 		Flags: func(f *flag.FlagSet) {
 			f.BoolVar(&headless, "headless", false, "serve the native API without reading stdin or initializing a terminal")

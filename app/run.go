@@ -33,6 +33,6 @@ type (
 // resources captured by Compose/Tools after Run; plugins pair their own cleanup.
 func Run(ctx context.Context, args []string, spec Spec) error {
 	return assembly.Run(ctx, args, spec, assembly.Frontend{
-		Run: tui.RunApplication, Plugins: []application.Plugin{herdr.Plugin()},
+		Kind: "full", Run: tui.RunApplication, Plugins: []application.Plugin{herdr.Plugin()},
 	})
 }

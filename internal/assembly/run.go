@@ -11,7 +11,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -31,6 +30,9 @@ import (
 
 // Frontend selects internal presentation and its invocation-specific flags.
 type Frontend struct {
+	// Kind is "full" or "lean": how this frontend's binary appears in the
+	// application registry. Empty records no registry entry.
+	Kind          string
 	Run           func(context.Context, *harness.Engine, string) error
 	Flags         func(*flag.FlagSet)
 	RequireNative func() bool
@@ -90,13 +92,9 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 		_, _ = fmt.Fprintf(stderr, "       %s mcp status [server] | mcp login <server> | mcp logout <server> (operator OAuth lifecycle)\n", name)
 		flags.PrintDefaults()
 	}
-	root := os.Getenv("XDG_STATE_HOME")
-	if root == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		root = filepath.Join(home, ".local", "state")
+	root, err := stateHome()
+	if err != nil {
+		return err
 	}
 	if len(args) > 0 && args[0] == "debug-recent-errors" {
 		return debugRecentErrors(ctx, args[1:], filepath.Join(root, name), out, stderr)
@@ -218,6 +216,16 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 	settings, err := cfg.Settings()
 	if err != nil {
 		return err
+	}
+	// Only a normal run reaches this point: every offline flag and subcommand
+	// has returned above, so they stay free of registry writes.
+	if frontend.Kind != "" {
+		self := registryBinary{Path: invokedExecutable(), Frontend: frontend.Kind}
+		if err := recordApplication(filepath.Join(root, asset.ReservedName), describeApplication(name, resolver, root), self); err != nil {
+			if _, err := fmt.Fprintf(stderr, "%s: application registry: %v\n", name, err); err != nil {
+				return err
+			}
+		}
 	}
 	visited := map[string]bool{}
 	flags.Visit(func(f *flag.Flag) { visited[f.Name] = true })
@@ -386,11 +394,7 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 	}()
 	e.TerminalStatus = *terminalStatus
 	e.Application = name
-	// Preserve the invoked name (including kyl/xyl and custom symlinks), not
-	// the application asset namespace or a symlink-resolved binary identity.
-	if executable, err := exec.LookPath(os.Args[0]); err == nil {
-		e.Executable, _ = filepath.Abs(executable)
-	}
+	e.Executable = invokedExecutable()
 	if err := e.ConfigureCompaction(compaction); err != nil {
 		return err
 	}
