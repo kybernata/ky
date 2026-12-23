@@ -1,144 +1,274 @@
 version: 1
-head: b3f21af
-dirty: false
+head: 22bb182
+dirty: true
 files:
   AGENTS.md:
-    sha256: 2575f6e0d176b0062b35596ea1d3102db01b390a9e24ee13f99de105119a1d93
+    sha256: 7cc75a232a53eabab9cbf83ed3e3c4f24f8db532a2c9bcd6990df859210fb763
     lines: 7
     kind: cited
-    cited_by: ['Makefile:3']
+    cited_by: ['Makefile:3', 'engineering/specs/model-selection.md:530', 'engineering/specs/model-selection.md:543']
     disposition: stay
     note: agent harness fixed path
   README.md:
-    sha256: 11b1821e69d1d4a250c5d37c8747dfe5cf5c15422bf9659e46275c9e5b0627ee
-    lines: 613
+    sha256: 361453e194560c76df53987fa4ce6d0bf1ce0b7acf2aaec918ceced266f3c44e
+    lines: 63
     kind: cited
-    cited_by: ['AGENTS.md:3', 'scripts/publish_unstable_test.go:58']
+    cited_by: ['AGENTS.md:3', 'engineering/specs/bash-walk-check.md:153', 'scripts/publish_unstable_test.go:58']
     disposition: stay
     note: root README; trim in setup step 8
   assets/prompts/system.md:
     sha256: b537b0acd4073fa1af99534056c13ad28cd46ef4f9b0eee2f6a2f68467bbe9d8
     lines: 3
     kind: cited
-    cited_by: ['assets/assets.go:6', 'assets/assets.go:11', 'assets/config.default.yaml:7']
+    cited_by: ['assets/assets.go:6', 'assets/assets.go:11', 'assets/config.default.yaml:7', 'engineering/other/scoped-inspection-plan.md:6', 'engineering/other/scoped-inspection-plan.md:91', 'engineering/other/scoped-inspection-plan.md:180', 'engineering/specs/bash-walk-check.md:156', 'engineering/specs/bash-walk-check.md:198']
     disposition: stay
     note: runtime asset embedded by assets/assets.go
   docs/README.md:
-    sha256: 37180b48e226162797611248df48485cc5b90a6dcb819282ac459d679d4685ec
-    lines: 40
+    sha256: 5034f5d4f8df40f395e03ba0ea3302b62e36350b0ba0c9ad9561509f37961233
+    lines: 45
     kind: lds-page
-  docs/application.md:
-    sha256: fa08d8b4ff541540a478627d0f3f6aca0d4bd57c12805224dc2dfa173d13040f
-    lines: 378
-    kind: cited
-    cited_by: ['README.md:50', 'README.md:290', 'README.md:454', 'asset/asset.go:32', 'internal/assembly/registry.go:22']
-    disposition: shape
-    note: architecture, specs and a branded-client guide
-  docs/executable-extensions.md:
-    sha256: 54a1667ae75fd2028219a44e09e8eae5c7660bdfd26fb2516ee1718823c8216b
-    lines: 284
-    kind: cited
-    cited_by: ['README.md:117', 'README.md:316']
-    disposition: shape
-    note: ky-extension-v1 protocol spec and a configuration guide
-  docs/mcp-oauth.md:
-    sha256: 3a9685abd6120b8b2b74fa5996f632153d54190eb6b4bb1378620f0ddaf855f5
-    lines: 266
-    kind: cited
-    cited_by: ['README.md:201']
-    disposition: shape
-    note: credential lifecycle spec and a login guide
-  docs/native.md:
-    sha256: 54a87daff95727a2f254f8f03b4ed467f1d84548c953894e099615b90b457165
-    lines: 535
-    kind: cited
-    cited_by: ['AGENTS.md:3', 'README.md:64', 'README.md:500', 'README.md:595', 'README.md:597', 'README.md:599', 'internal/tui/tui.go:1396']
-    disposition: shape
-    note: 'native interface contract: specs and architecture'
-  docs/plans/model-switch/common.md:
-    sha256: 0202b0f86aef886bccfe74372502e32a0abab994fe5ad32fd831873bf57105db
-    lines: 274
-    kind: cited
-    cited_by: ['internal/assembly/models.go:18', 'internal/assembly/run.go:370']
-    disposition: shape
-    note: decision record with D-numbered rows (code cites D4); slices 2 and 3 are implemented despite the status line
-  docs/plans/model-switch/slice-1-engine.md:
-    sha256: aa2f30b3a2cc5079cab9226916c5457c5e611aeb9d9a6ba49578f9b7e5aae9ec
-    lines: 176
-    kind: doc
-    disposition: shape
-    note: implemented; lasting facts to specs, the rest to other/
-  docs/plans/model-switch/slice-2-interface.md:
-    sha256: 22807f1b614c41d30f0b8b8c632c14fea59fc3ca617dedbc449d8e486db90d1f
-    lines: 80
-    kind: doc
-    disposition: shape
-    note: implemented in code; lasting facts to specs, the rest to other/
-  docs/plans/model-switch/slice-3-protocol.md:
-    sha256: c130975dc1d2a325a8362ff8752728efb003fe852e694bb5f78e2017b33a8279
-    lines: 96
-    kind: doc
-    disposition: shape
-    note: implemented (POST /v2/model); lasting facts to specs, the rest to other/
-  docs/plans/scoped-inspection/amendments.md:
-    sha256: 32978a3ec8bf1b6778cd5a0a74e1218a51cd49ac93ece7a2623ae497410562f8
-    lines: 254
-    kind: doc
-    disposition: shape
-    note: amends the decision record; the rest is history
-  docs/plans/scoped-inspection/common.md:
-    sha256: f49d9f7639b5055eb752f8b942d1825e733f8f0e948a88afad148c07149e5c9a
-    lines: 538
-    kind: doc
-    disposition: shape
-    note: decision record D1-D10 and the D9 engine choice; shipped in the initial release
-  docs/plans/scoped-inspection/implementation.md:
-    sha256: 83f2507d8043ea3190247b9b53efc205500c627126173411a390a1a563b549c1
-    lines: 85
-    kind: doc
-    disposition: shape
-    note: implementation record; lasting facts to specs, the rest to other/
-  docs/public-services.md:
-    sha256: e7163b348687e15b65e7e7a13b9f71b30558946acfd9942fe60c2a9529517f4a
-    lines: 469
-    kind: cited
-    cited_by: ['README.md:52', 'README.md:108', 'README.md:115', 'README.md:242', 'internal/assembly/run.go:183']
-    disposition: shape
-    note: config and asset resolution specs, config reference; cited by a runtime error message
-  docs/tooling.md:
-    sha256: 4b3c4ea7982110a489f142a3902c16bb8cc4228966637fb810a15a546df878a7
-    lines: 96
-    kind: cited
-    cited_by: ['.agents/setup:5', '.github/workflows/unstable.yml:4', '.pre-commit-config.yaml:1', 'README.md:21', 'README.md:29', 'README.md:42', 'cliff.toml:1', 'contrib/check-commit-msg:5', 'contrib/check-gofumpt:4', 'contrib/publish-unstable:9']
-    disposition: shape
-    note: build, hooks and release reference; cited by scripts, CI and attribution comments
+  docs/getting-started/README.md:
+    sha256: 21fe4a940df12e068d7c9b4fde19ecc9ee67d7c4f9db6519e3dec501c2b5ba4d
+    lines: 3
+    kind: lds-page
+  docs/getting-started/office-litellm.md:
+    sha256: cfd2c5d49900d3c5c96ec59e6410e9fbea14747a0b1becbbe913da5d6dd388b7
+    lines: 73
+    kind: lds-page
+    cited_by: ['README.md:48']
+  docs/guides/README.md:
+    sha256: 84b150893c5246c1f27760a1f75db5971d10dc3c881e2ad160bcc00110f3dba5
+    lines: 6
+    kind: lds-page
+  docs/guides/add-agent-skills.md:
+    sha256: b5026234cc97092b94786c1dc283770e256cf624149b523705377405b7f82d65
+    lines: 59
+    kind: lds-page
+    cited_by: ['README.md:52']
+  docs/guides/connect-mcp-servers.md:
+    sha256: dd001bc236a6fc158f27fe1c80d11b2ff381d5107065d364f5d60ce228432a1e
+    lines: 77
+    kind: lds-page
+    cited_by: ['README.md:52']
+  docs/guides/publish-litellm-limits.md:
+    sha256: c2503b6e8368c95628115137890b9c2a9893846cb95144e719c97a0df43f1bdd
+    lines: 76
+    kind: lds-page
+  docs/guides/show-ky-in-herdr.md:
+    sha256: b2bed5aba9277cd78b3304ea910fb448c845c92cdeffa411d8293a2b6f54032f
+    lines: 51
+    kind: lds-page
+    cited_by: ['README.md:52']
   engineering/README.md:
-    sha256: 97acbe4d983a4a8b48061ed1ea689dec21855b7dfdad5ac5970dffe7bc2f0522
-    lines: 30
+    sha256: 052b1052e58f4e48bb5183e71f90b6c0349d235d3e9d66bb51e5d946d930cff3
+    lines: 31
     kind: lds-page
   engineering/architecture/README.md:
-    sha256: 4352130e6b292f728e8cd2e938ccb34edc15e8a0f8eed488eb438b51c00b5c97
+    sha256: fc14b082f1fe75b97633ef24cb459d117b41dfa3c2ad91f453c4f9d7f4d9b6ea
     lines: 10
     kind: lds-page
+  engineering/architecture/overview.md:
+    sha256: 2ed80870c72ad320aabf73cce07c0fd0a6c65efc063336bfa6e50d7a83c516d0
+    lines: 204
+    kind: lds-page
+    cited_by: ['README.md:53']
+  engineering/decisions/0001-switch-models-only-through-owner-channels.md:
+    sha256: 99cd1737b6e02e317d6b22da7fa419e41d9a36b373cb096b0680fda0edface25
+    lines: 58
+    kind: lds-page
+  engineering/decisions/0002-apply-model-switches-at-the-next-model-boundary.md:
+    sha256: 2675a0c875919a7fc29ceb3c33f75be98f8cc5cd866bb01acf5f6c83dc783efe
+    lines: 53
+    kind: lds-page
+  engineering/decisions/0003-re-derive-budgets-on-switch-keep-cli-overrides-launch-scoped.md:
+    sha256: 53fd21564bf9a36eb7cb3c30617393602603c74d0a3b56d012926dc36a7d4b16
+    lines: 59
+    kind: lds-page
+    cited_by: ['internal/assembly/models.go:18', 'internal/assembly/run.go:370']
+  engineering/decisions/0004-inspection-checks-are-fail-open-tripwires.md:
+    sha256: 27102862b7bf492132e04c7fc1e1f4de49b740fd265efd1f97392e79b4de30eb
+    lines: 87
+    kind: lds-page
+  engineering/decisions/0005-search-and-grep-use-a-go-walk-with-re2.md:
+    sha256: 73c97eb03258d2dca7e1ba03885e562d3c9dc9ca69c76fd49417878fd679b3ca
+    lines: 181
+    kind: lds-page
   engineering/decisions/README.md:
-    sha256: e310faec1599bcd333138d36a3632a3853c7e36ff4b24589edb4dca81dbef12b
-    lines: 88
+    sha256: 0f866cb99dedebcdd2b22c205cbc7b6593d5184f08d78e60e7de4e27944ff1ee
+    lines: 92
     kind: lds-page
   engineering/implementation/README.md:
-    sha256: 8b08db796bf163dc9f91517b3767f221374652bf65570ff744419a0e52406e2b
+    sha256: 1f8743ddfc62520c010ca980a419213c55df94f11ab386c39e4cf8f586e71717
     lines: 9
+    kind: lds-page
+  engineering/implementation/bash-cost-visibility-plan.md:
+    sha256: 9d296b7a13198734728c55d9ffe4d85a24fb74c9a90782e5a2e271eb3bc12349
+    lines: 57
+    kind: lds-page
+  engineering/other/README.md:
+    sha256: edadc9161ad548a589a29ac3e4f9911fe32857ccc2f04197ed50329a3388e42c
+    lines: 9
+    kind: lds-page
+  engineering/other/model-switch-plan.md:
+    sha256: 2d358c6f91cad88e77ee4edbd7c2af33ebd0af34ce7e56f66049722467b66895
+    lines: 437
+    kind: lds-page
+  engineering/other/scoped-inspection-plan.md:
+    sha256: 75a307fe208ab3a7619a7c70381c16235cd68ef7a7da73c2644cadb94f4b2881
+    lines: 281
+    kind: lds-page
+  engineering/other/verification-trials.md:
+    sha256: abc234789741fe0b0f9e408dfd063c884d7a42a0d1a42880965d393a52022357
+    lines: 51
     kind: lds-page
   engineering/product/README.md:
-    sha256: c0c7f5e93af312e6ee0769ffe6b1174e47a4efc816e50392590ce339bb5d6a2e
+    sha256: b1369f00e8da34e3955516314e291962f6e624865224d56758bf894d39687a17
     lines: 9
     kind: lds-page
+  engineering/product/vision.md:
+    sha256: 1baa02fd76633694ed950a07273998ab0a262350f786bd73181df30fd2310e7e
+    lines: 73
+    kind: lds-page
+    cited_by: ['README.md:3']
   engineering/reference/README.md:
-    sha256: b1312c756034abecedcf77f73d6d34e36f86ab822e02f323edbebf6e17d6f73a
-    lines: 9
+    sha256: 05e8ce1b575288c7d351b72202bde55c8cd4ccf4150b4c1c9d3106ad909c9b0b
+    lines: 13
     kind: lds-page
+  engineering/reference/cli.md:
+    sha256: f05112ec78d3739ca96b2d520358116ad18b55349a859aad07c8e01cddddb0e8
+    lines: 244
+    kind: lds-page
+    cited_by: ['README.md:48']
+  engineering/reference/configuration.md:
+    sha256: 44dd8c38dfcf8ea04c54aec34aaf77b057b62bf17de691a107f494010ded6858
+    lines: 152
+    kind: lds-page
+    cited_by: ['README.md:46']
+  engineering/reference/development.md:
+    sha256: 6f315c573f8011975de805b8c823da1affb546422fa439c9ff38176c29c6736f
+    lines: 32
+    kind: lds-page
+    cited_by: ['.agents/setup:5', '.pre-commit-config.yaml:1', 'README.md:40', 'cliff.toml:1', 'contrib/check-commit-msg:5', 'contrib/check-gofumpt:4']
+  engineering/reference/former-ids.md:
+    sha256: 35d921b22305714220518ec17981f1fcfebdca5516cdc56c77615a11f68e029a
+    lines: 10
+    kind: lds-page
+  engineering/reference/releases.md:
+    sha256: b146dc92dda0aaaf18253fb53aa3f4acd15bac1e1df0a8f274b579a4c3094812
+    lines: 83
+    kind: lds-page
+    cited_by: ['.github/workflows/unstable.yml:4', 'README.md:19', 'README.md:27', 'README.md:59', 'contrib/publish-unstable:9']
   engineering/specs/README.md:
-    sha256: e40130993693a3008344fd71c8ac7d6f210de9516f34f857470eebe7fad6e36e
-    lines: 9
+    sha256: d7d2849bdfd8d508d14aee1fa4e5c8aaaaad8522905a0651b13098d1eba5af4e
+    lines: 33
+    kind: lds-page
+  engineering/specs/agent-skills.md:
+    sha256: bba29d7541533b995557cd3828dbd264ec744a7cf91a027055e7779966dca5ad
+    lines: 121
+    kind: lds-page
+  engineering/specs/application-composition.md:
+    sha256: 4cec73845bd0266599b272bcff69fbf7ebd82fe52b7e41831ba95fe9b524d76c
+    lines: 211
+    kind: lds-page
+    cited_by: ['README.md:58']
+  engineering/specs/application-registry.md:
+    sha256: 8173803d67e442d45f38e53f0fdc3f6a85d0b14b207cde4ae3ee3e7ab82c8ad3
+    lines: 114
+    kind: lds-page
+    cited_by: ['asset/asset.go:32', 'internal/assembly/registry.go:22']
+  engineering/specs/asset-resolution.md:
+    sha256: 1d1904963a74abb7bb224ac22351542cde6969e8b8b93b2439545fdea1d663a5
+    lines: 136
+    kind: lds-page
+  engineering/specs/bash-walk-check.md:
+    sha256: 78f57d43dc3708a24be961da2b98b22f879b78b183e359af23c65c326c1aaa6e
+    lines: 211
+    kind: lds-page
+  engineering/specs/compaction.md:
+    sha256: e7b8974bdcf20c7a1ede2da576122f227898451343fede5b3aa365dd4d5d0d3d
+    lines: 260
+    kind: lds-page
+    cited_by: ['README.md:56']
+  engineering/specs/configuration.md:
+    sha256: 6006b1874e65ee9f7e91f89596990c4453043dfff67622e67209087712ede743
+    lines: 200
+    kind: lds-page
+  engineering/specs/conversation-titles.md:
+    sha256: 1f109d1df9a0b896b7196e4c8913812e08198b95383e2836ce9f5cd838da16a0
+    lines: 90
+    kind: lds-page
+  engineering/specs/executable-extensions.md:
+    sha256: 309c2f81c653748a1bceb7c80c528c51f8f866734422eb8b35186d676ca5a038
+    lines: 320
+    kind: lds-page
+  engineering/specs/herdr-presence.md:
+    sha256: 3bf80f4b8a35c91779105bc69d15dad4135a3c3581c2849d33ec11706e3daad5
+    lines: 111
+    kind: lds-page
+  engineering/specs/inspection-tools.md:
+    sha256: ea1ccf3d254c27bec112bc5a84e77088e9339e10ef3fb41c96c901ef1b10d802
+    lines: 333
+    kind: lds-page
+  engineering/specs/integration-status.md:
+    sha256: f4f6544c5baaa93f672b7d3bcedbac1f3ec92a7bd5bd8baee2689b9b43096dd5
+    lines: 63
+    kind: lds-page
+  engineering/specs/mcp-oauth.md:
+    sha256: a355c4c539e11e454ad1225fd2bceab0041413fd6628500cd24dd2a7dabfc2ca
+    lines: 258
+    kind: lds-page
+  engineering/specs/mcp-tools.md:
+    sha256: 36cedfb54e9954955aae48fb886b866b547db62b75b03a0dd172e80a5f1c612e
+    lines: 203
+    kind: lds-page
+  engineering/specs/messaging-port.md:
+    sha256: 5979a90a9906a40d0f197dc52a5d3e7761ccad63438090f7559d765cef3fd57c
+    lines: 63
+    kind: lds-page
+  engineering/specs/model-selection.md:
+    sha256: 5edbb689ab282f61a04c59c930fa3054d88319c7365dc6471003083cb1ac41ad
+    lines: 560
+    kind: lds-page
+    cited_by: ['README.md:55']
+  engineering/specs/native-local-interface.md:
+    sha256: 4df2894569a68b9fa4e1fe10e9aa0440a68395f919acd5debee6683c9894dec5
+    lines: 190
+    kind: lds-page
+    cited_by: ['AGENTS.md:3', 'README.md:57', 'internal/tui/tui.go:1396']
+  engineering/specs/native-messages-v2.md:
+    sha256: a3c59eb69210f79149770b4b50be3cc9103f284372f32b8234c5e4827ca20f79
+    lines: 111
+    kind: lds-page
+    cited_by: ['README.md:57']
+  engineering/specs/observation-plugins.md:
+    sha256: c7125b8163d07b9b491b7ffc3b6db454c60383be3e75eb573aa6e60e0f1a6f72
+    lines: 118
+    kind: lds-page
+  engineering/specs/provider-diagnostics.md:
+    sha256: ef458ccc66705042f354434374e714ed94e18f3ac4037b5b99d764f6917fbb0a
+    lines: 102
+    kind: lds-page
+  engineering/specs/provider-models.md:
+    sha256: 1c633747735e9ebeaf44b5062321560be5d6a9e5ecb3ae559d698211890b5511
+    lines: 190
+    kind: lds-page
+    cited_by: ['README.md:55', 'internal/assembly/run.go:183']
+  engineering/specs/retained-history.md:
+    sha256: f345728bc32f415f877a14eb2bdcbea807ea98c3c2ce0beb2a09ef97f0cfff9b
+    lines: 114
+    kind: lds-page
+  engineering/specs/terminal-frontends.md:
+    sha256: 360c9b2e87fabd9a46d1c94c8d25555e398aeb5643d21fd770f1468e185617fa
+    lines: 272
+    kind: lds-page
+    cited_by: ['README.md:54']
+  engineering/specs/terminal-status.md:
+    sha256: e499abae930431e6cfe6c122ef6f9781ab37b78eea2571bca2d4d8f3bd03d103
+    lines: 82
+    kind: lds-page
+  engineering/specs/workspace-anchor.md:
+    sha256: c0fb879a1549b898387d5f57eab4177c0f7485808651b8e2a147568a7c214d70
+    lines: 124
     kind: lds-page
   examples/xy/company/context.md:
     sha256: 28e795e47de187fb22ea2db3d78cbdec492fb0e1062ccb8678a14b63d6072826
