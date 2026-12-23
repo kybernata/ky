@@ -1,5 +1,5 @@
 version: 1
-head: b1daf6f
+head: b3f21af
 dirty: false
 files:
   AGENTS.md:
@@ -23,6 +23,10 @@ files:
     cited_by: ['assets/assets.go:6', 'assets/assets.go:11', 'assets/config.default.yaml:7']
     disposition: stay
     note: runtime asset embedded by assets/assets.go
+  docs/README.md:
+    sha256: 37180b48e226162797611248df48485cc5b90a6dcb819282ac459d679d4685ec
+    lines: 40
+    kind: lds-page
   docs/application.md:
     sha256: fa08d8b4ff541540a478627d0f3f6aca0d4bd57c12805224dc2dfa173d13040f
     lines: 378
@@ -108,6 +112,34 @@ files:
     cited_by: ['.agents/setup:5', '.github/workflows/unstable.yml:4', '.pre-commit-config.yaml:1', 'README.md:21', 'README.md:29', 'README.md:42', 'cliff.toml:1', 'contrib/check-commit-msg:5', 'contrib/check-gofumpt:4', 'contrib/publish-unstable:9']
     disposition: shape
     note: build, hooks and release reference; cited by scripts, CI and attribution comments
+  engineering/README.md:
+    sha256: 97acbe4d983a4a8b48061ed1ea689dec21855b7dfdad5ac5970dffe7bc2f0522
+    lines: 30
+    kind: lds-page
+  engineering/architecture/README.md:
+    sha256: 4352130e6b292f728e8cd2e938ccb34edc15e8a0f8eed488eb438b51c00b5c97
+    lines: 10
+    kind: lds-page
+  engineering/decisions/README.md:
+    sha256: e310faec1599bcd333138d36a3632a3853c7e36ff4b24589edb4dca81dbef12b
+    lines: 88
+    kind: lds-page
+  engineering/implementation/README.md:
+    sha256: 8b08db796bf163dc9f91517b3767f221374652bf65570ff744419a0e52406e2b
+    lines: 9
+    kind: lds-page
+  engineering/product/README.md:
+    sha256: c0c7f5e93af312e6ee0769ffe6b1174e47a4efc816e50392590ce339bb5d6a2e
+    lines: 9
+    kind: lds-page
+  engineering/reference/README.md:
+    sha256: b1312c756034abecedcf77f73d6d34e36f86ab822e02f323edbebf6e17d6f73a
+    lines: 9
+    kind: lds-page
+  engineering/specs/README.md:
+    sha256: e40130993693a3008344fd71c8ac7d6f210de9516f34f857470eebe7fad6e36e
+    lines: 9
+    kind: lds-page
   examples/xy/company/context.md:
     sha256: 28e795e47de187fb22ea2db3d78cbdec492fb0e1062ccb8678a14b63d6072826
     lines: 1
