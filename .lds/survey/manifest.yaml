@@ -1,0 +1,124 @@
+version: 1
+head: b1daf6f
+dirty: false
+files:
+  AGENTS.md:
+    sha256: 2575f6e0d176b0062b35596ea1d3102db01b390a9e24ee13f99de105119a1d93
+    lines: 7
+    kind: cited
+    cited_by: ['Makefile:3']
+    disposition: stay
+    note: agent harness fixed path
+  README.md:
+    sha256: 11b1821e69d1d4a250c5d37c8747dfe5cf5c15422bf9659e46275c9e5b0627ee
+    lines: 613
+    kind: cited
+    cited_by: ['AGENTS.md:3', 'scripts/publish_unstable_test.go:58']
+    disposition: stay
+    note: root README; trim in setup step 8
+  assets/prompts/system.md:
+    sha256: b537b0acd4073fa1af99534056c13ad28cd46ef4f9b0eee2f6a2f68467bbe9d8
+    lines: 3
+    kind: cited
+    cited_by: ['assets/assets.go:6', 'assets/assets.go:11', 'assets/config.default.yaml:7']
+    disposition: stay
+    note: runtime asset embedded by assets/assets.go
+  docs/application.md:
+    sha256: fa08d8b4ff541540a478627d0f3f6aca0d4bd57c12805224dc2dfa173d13040f
+    lines: 378
+    kind: cited
+    cited_by: ['README.md:50', 'README.md:290', 'README.md:454', 'asset/asset.go:32', 'internal/assembly/registry.go:22']
+    disposition: shape
+    note: architecture, specs and a branded-client guide
+  docs/executable-extensions.md:
+    sha256: 54a1667ae75fd2028219a44e09e8eae5c7660bdfd26fb2516ee1718823c8216b
+    lines: 284
+    kind: cited
+    cited_by: ['README.md:117', 'README.md:316']
+    disposition: shape
+    note: ky-extension-v1 protocol spec and a configuration guide
+  docs/mcp-oauth.md:
+    sha256: 3a9685abd6120b8b2b74fa5996f632153d54190eb6b4bb1378620f0ddaf855f5
+    lines: 266
+    kind: cited
+    cited_by: ['README.md:201']
+    disposition: shape
+    note: credential lifecycle spec and a login guide
+  docs/native.md:
+    sha256: 54a87daff95727a2f254f8f03b4ed467f1d84548c953894e099615b90b457165
+    lines: 535
+    kind: cited
+    cited_by: ['AGENTS.md:3', 'README.md:64', 'README.md:500', 'README.md:595', 'README.md:597', 'README.md:599', 'internal/tui/tui.go:1396']
+    disposition: shape
+    note: 'native interface contract: specs and architecture'
+  docs/plans/model-switch/common.md:
+    sha256: 0202b0f86aef886bccfe74372502e32a0abab994fe5ad32fd831873bf57105db
+    lines: 274
+    kind: cited
+    cited_by: ['internal/assembly/models.go:18', 'internal/assembly/run.go:370']
+    disposition: shape
+    note: decision record with D-numbered rows (code cites D4); slices 2 and 3 are implemented despite the status line
+  docs/plans/model-switch/slice-1-engine.md:
+    sha256: aa2f30b3a2cc5079cab9226916c5457c5e611aeb9d9a6ba49578f9b7e5aae9ec
+    lines: 176
+    kind: doc
+    disposition: shape
+    note: implemented; lasting facts to specs, the rest to other/
+  docs/plans/model-switch/slice-2-interface.md:
+    sha256: 22807f1b614c41d30f0b8b8c632c14fea59fc3ca617dedbc449d8e486db90d1f
+    lines: 80
+    kind: doc
+    disposition: shape
+    note: implemented in code; lasting facts to specs, the rest to other/
+  docs/plans/model-switch/slice-3-protocol.md:
+    sha256: c130975dc1d2a325a8362ff8752728efb003fe852e694bb5f78e2017b33a8279
+    lines: 96
+    kind: doc
+    disposition: shape
+    note: implemented (POST /v2/model); lasting facts to specs, the rest to other/
+  docs/plans/scoped-inspection/amendments.md:
+    sha256: 32978a3ec8bf1b6778cd5a0a74e1218a51cd49ac93ece7a2623ae497410562f8
+    lines: 254
+    kind: doc
+    disposition: shape
+    note: amends the decision record; the rest is history
+  docs/plans/scoped-inspection/common.md:
+    sha256: f49d9f7639b5055eb752f8b942d1825e733f8f0e948a88afad148c07149e5c9a
+    lines: 538
+    kind: doc
+    disposition: shape
+    note: decision record D1-D10 and the D9 engine choice; shipped in the initial release
+  docs/plans/scoped-inspection/implementation.md:
+    sha256: 83f2507d8043ea3190247b9b53efc205500c627126173411a390a1a563b549c1
+    lines: 85
+    kind: doc
+    disposition: shape
+    note: implementation record; lasting facts to specs, the rest to other/
+  docs/public-services.md:
+    sha256: e7163b348687e15b65e7e7a13b9f71b30558946acfd9942fe60c2a9529517f4a
+    lines: 469
+    kind: cited
+    cited_by: ['README.md:52', 'README.md:108', 'README.md:115', 'README.md:242', 'internal/assembly/run.go:183']
+    disposition: shape
+    note: config and asset resolution specs, config reference; cited by a runtime error message
+  docs/tooling.md:
+    sha256: 4b3c4ea7982110a489f142a3902c16bb8cc4228966637fb810a15a546df878a7
+    lines: 96
+    kind: cited
+    cited_by: ['.agents/setup:5', '.github/workflows/unstable.yml:4', '.pre-commit-config.yaml:1', 'README.md:21', 'README.md:29', 'README.md:42', 'cliff.toml:1', 'contrib/check-commit-msg:5', 'contrib/check-gofumpt:4', 'contrib/publish-unstable:9']
+    disposition: shape
+    note: build, hooks and release reference; cited by scripts, CI and attribution comments
+  examples/xy/company/context.md:
+    sha256: 28e795e47de187fb22ea2db3d78cbdec492fb0e1062ccb8678a14b63d6072826
+    lines: 1
+    kind: cited
+    cited_by: ['examples/xy/config.default.yaml:8', 'examples/xy/main.go:18']
+    disposition: stay
+    note: runtime asset embedded by examples/xy/main.go
+  examples/xy/prompts/system.md:
+    sha256: 10b6b3cd68a4f05c4eb652e5fcf068d01dda4aa5bb67dda1a49edab1cba3ec58
+    lines: 1
+    kind: cited
+    cited_by: ['examples/xy/config.default.yaml:6', 'examples/xy/main.go:18']
+    disposition: stay
+    note: runtime asset embedded by examples/xy/main.go
