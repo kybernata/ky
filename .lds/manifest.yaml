@@ -1,0 +1,80 @@
+version: 1
+files:
+  - path: docs/README.md
+    asset: templates/readme-user.md
+    source: embedded
+    template: sha256:0969ec04101bb80cb1b8a45de72e39c737be8b5c71baa85f5941b1a9a9ad08fc
+    vars:
+      engineering: ../engineering/
+      explanation: No pages yet.
+      getting_started: No pages yet.
+      guides: No pages yet.
+      other: ""
+      reference: No pages yet.
+      stay: ""
+    rendered: sha256:37180b48e226162797611248df48485cc5b90a6dcb819282ac459d679d4685ec
+  - path: engineering/README.md
+    asset: templates/readme-engineering.md
+    source: embedded
+    template: sha256:633311bf328104e646bc0eb3ac033dfff4668594d09f59bd1bcd33f900991dff
+    vars:
+      authority_order: |-
+        1. Decisions: the accepted ADRs and their amendments. To change one,
+           follow [Change an accepted ADR](decisions/README.md#change-an-accepted-adr).
+        2. Product
+        3. Architecture
+        4. Specs
+        5. Reference
+        6. Implementation
+        7. The user track, below all of engineering. It is a view of these
+           documents, so in a conflict the user page is wrong.
+      layers: |-
+        - [Decisions](decisions/)
+        - [Product](product/)
+        - [Architecture](architecture/)
+        - [Specs](specs/)
+        - [Reference](reference/)
+        - [Implementation](implementation/)
+    rendered: sha256:97acbe4d983a4a8b48061ed1ea689dec21855b7dfdad5ac5970dffe7bc2f0522
+  - path: engineering/architecture/README.md
+    asset: templates/readme-architecture.md
+    source: embedded
+    template: sha256:3dff1d44a8dbcb62da5e610379ba76e4ae868e3bd4ca20887d0ec198b5e9af9d
+    vars:
+      index: No pages yet.
+    rendered: sha256:4352130e6b292f728e8cd2e938ccb34edc15e8a0f8eed488eb438b51c00b5c97
+  - path: engineering/decisions/README.md
+    asset: templates/readme-decisions.md
+    source: embedded
+    template: sha256:2adc11e34f0088353d333ff622dee51e70f3cb3fdb79e1646f859feffed3ae5f
+    vars:
+      index: No pages yet.
+    rendered: sha256:e310faec1599bcd333138d36a3632a3853c7e36ff4b24589edb4dca81dbef12b
+  - path: engineering/implementation/README.md
+    asset: templates/readme-implementation.md
+    source: embedded
+    template: sha256:7c653a9fe32a865b2bb09c15bb1456d3d126c79363db5f7d7ae0dd94fe1af1df
+    vars:
+      index: No pages yet.
+    rendered: sha256:8b08db796bf163dc9f91517b3767f221374652bf65570ff744419a0e52406e2b
+  - path: engineering/product/README.md
+    asset: templates/readme-product.md
+    source: embedded
+    template: sha256:7c929b09e256692f06ecce2edfb3409eb5dab53c9b5b58e7672cdc03ae6b457a
+    vars:
+      index: No pages yet.
+    rendered: sha256:c0c7f5e93af312e6ee0769ffe6b1174e47a4efc816e50392590ce339bb5d6a2e
+  - path: engineering/reference/README.md
+    asset: templates/readme-reference.md
+    source: embedded
+    template: sha256:0e51932cbaa81dcae20424748e9eeed262ef80858df5ec032ac67f258f9bc652
+    vars:
+      index: No pages yet.
+    rendered: sha256:b1312c756034abecedcf77f73d6d34e36f86ab822e02f323edbebf6e17d6f73a
+  - path: engineering/specs/README.md
+    asset: templates/readme-specs.md
+    source: embedded
+    template: sha256:f0cbb7a2cfaff1b493b0111843cd7c54efadeea961f87b2240016780cbde9797
+    vars:
+      index: No pages yet.
+    rendered: sha256:e40130993693a3008344fd71c8ac7d6f210de9516f34f857470eebe7fad6e36e
