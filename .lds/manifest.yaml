@@ -8,11 +8,21 @@ files:
       engineering: ../engineering/
       explanation: No pages yet.
       getting_started: No pages yet.
-      guides: No pages yet.
+      guides: |-
+        - [All pages](guides/)
+        - [Publishing LiteLLM limits](guides/publish-litellm-limits.md)
       other: ""
       reference: No pages yet.
       stay: ""
-    rendered: sha256:37180b48e226162797611248df48485cc5b90a6dcb819282ac459d679d4685ec
+    rendered: sha256:297f7ef84f5deaa95ddeac307c70fbc1001e5e05617ffe399cff810a2988fa49
+  - path: docs/guides/README.md
+    asset: templates/readme-user-type.md
+    source: embedded
+    template: sha256:ae12f654b78bf6c2bb7d1c1ed82a15f506d364ec7e80a54c66e9efc7d0480942
+    vars:
+      index: '- [Publishing LiteLLM limits](publish-litellm-limits.md)'
+      title: Guides
+    rendered: sha256:d73856a902c54ab10412b93adad381c384949dc08ae22f0af13b04189bb6a5a9
   - path: engineering/README.md
     asset: templates/readme-engineering.md
     source: embedded
@@ -35,28 +45,44 @@ files:
         - [Specs](specs/)
         - [Reference](reference/)
         - [Implementation](implementation/)
-    rendered: sha256:97acbe4d983a4a8b48061ed1ea689dec21855b7dfdad5ac5970dffe7bc2f0522
+        - [Other files](other/)
+    rendered: sha256:052b1052e58f4e48bb5183e71f90b6c0349d235d3e9d66bb51e5d946d930cff3
   - path: engineering/architecture/README.md
     asset: templates/readme-architecture.md
     source: embedded
     template: sha256:3dff1d44a8dbcb62da5e610379ba76e4ae868e3bd4ca20887d0ec198b5e9af9d
     vars:
-      index: No pages yet.
-    rendered: sha256:4352130e6b292f728e8cd2e938ccb34edc15e8a0f8eed488eb438b51c00b5c97
+      index: '- [Architecture overview](overview.md)'
+    rendered: sha256:fc14b082f1fe75b97633ef24cb459d117b41dfa3c2ad91f453c4f9d7f4d9b6ea
   - path: engineering/decisions/README.md
     asset: templates/readme-decisions.md
     source: embedded
     template: sha256:2adc11e34f0088353d333ff622dee51e70f3cb3fdb79e1646f859feffed3ae5f
     vars:
-      index: No pages yet.
-    rendered: sha256:e310faec1599bcd333138d36a3632a3853c7e36ff4b24589edb4dca81dbef12b
+      index: |-
+        - [Switch models only through explicit owner channels](0001-switch-models-only-through-owner-channels.md)
+        - [Apply model switches at the next model boundary](0002-apply-model-switches-at-the-next-model-boundary.md)
+        - [Re-derive budgets on switch and keep CLI overrides launch-scoped](0003-re-derive-budgets-on-switch-keep-cli-overrides-launch-scoped.md)
+        - [Inspection checks are fail-open tripwires, not boundaries](0004-inspection-checks-are-fail-open-tripwires.md)
+        - [Search and grep use a Go walk with RE2](0005-search-and-grep-use-a-go-walk-with-re2.md)
+    rendered: sha256:e5dc1e7b24cff7fc1bd7842d552c4d918c7a26066dcc7b8d3e56d943dc693b11
   - path: engineering/implementation/README.md
     asset: templates/readme-implementation.md
     source: embedded
     template: sha256:7c653a9fe32a865b2bb09c15bb1456d3d126c79363db5f7d7ae0dd94fe1af1df
     vars:
-      index: No pages yet.
-    rendered: sha256:8b08db796bf163dc9f91517b3767f221374652bf65570ff744419a0e52406e2b
+      index: '- [Bash cost visibility plan](bash-cost-visibility-plan.md)'
+    rendered: sha256:1f8743ddfc62520c010ca980a419213c55df94f11ab386c39e4cf8f586e71717
+  - path: engineering/other/README.md
+    asset: templates/readme-other.md
+    source: embedded
+    template: sha256:9e162d4a13487359cfc144ff2789437fb2a4eb5f0cdd736fc7f7cf77b46166dc
+    vars:
+      index: |-
+        - [Model switch plan](model-switch-plan.md)
+        - [Scoped inspection plan](scoped-inspection-plan.md)
+        - [Verification trials](verification-trials.md)
+    rendered: sha256:edadc9161ad548a589a29ac3e4f9911fe32857ccc2f04197ed50329a3388e42c
   - path: engineering/product/README.md
     asset: templates/readme-product.md
     source: embedded
@@ -69,12 +95,34 @@ files:
     source: embedded
     template: sha256:0e51932cbaa81dcae20424748e9eeed262ef80858df5ec032ac67f258f9bc652
     vars:
-      index: No pages yet.
-    rendered: sha256:b1312c756034abecedcf77f73d6d34e36f86ab822e02f323edbebf6e17d6f73a
+      index: |-
+        - [Development hygiene](development.md)
+        - [Former IDs](former-ids.md)
+        - [Releases](releases.md)
+    rendered: sha256:ee023dfbe93b509fb83b5df2d442ce590b2d3ab3e2998b515d733a5a373873cd
   - path: engineering/specs/README.md
     asset: templates/readme-specs.md
     source: embedded
     template: sha256:f0cbb7a2cfaff1b493b0111843cd7c54efadeea961f87b2240016780cbde9797
     vars:
-      index: No pages yet.
-    rendered: sha256:e40130993693a3008344fd71c8ac7d6f210de9516f34f857470eebe7fad6e36e
+      index: |-
+        - [Public application composition](application-composition.md)
+        - [Application registry](application-registry.md)
+        - [Public configuration and assets](asset-resolution.md)
+        - [Bash walk check](bash-walk-check.md)
+        - [Compaction, raw history and prepared input](compaction.md)
+        - [Configuration merge and application precedence](configuration.md)
+        - [Optional native conversation titles](conversation-titles.md)
+        - [Executable extensions](executable-extensions.md)
+        - [Search, grep, read and edit tools](inspection-tools.md)
+        - [Current integration status](integration-status.md)
+        - [Native MCP OAuth](mcp-oauth.md)
+        - [Optional opaque messaging port](messaging-port.md)
+        - [Model selection and switching](model-selection.md)
+        - [ky local interface and standalone messaging](native-local-interface.md)
+        - [Adopted v2 message contract](native-messages-v2.md)
+        - [Compiled observation plugins](observation-plugins.md)
+        - [Provider-owned models and budgets](provider-models.md)
+        - [Offline retained-history interface](retained-history.md)
+        - [Workspace anchor identity](workspace-anchor.md)
+    rendered: sha256:e17da6cfd5385564d78a82b8a2a69211cd51fa9c4cfc32ac5fc37f4893d0988f

@@ -6,4 +6,4 @@ phases. Engineers read them while they build. These pages have a short
 life: when the code exists, move what stays true into the code or into
 another layer, then remove the page.
 
-No pages yet.
+- [Bash cost visibility plan](bash-cost-visibility-plan.md)

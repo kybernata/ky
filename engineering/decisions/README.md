@@ -85,4 +85,8 @@ in [Change an accepted ADR](#change-an-accepted-adr).
 Make each administrative change in its own commit, and give the reason in
 the commit message. Do not put a change to a decision in the same commit.
 
-No pages yet.
+- [Switch models only through explicit owner channels](0001-switch-models-only-through-owner-channels.md)
+- [Apply model switches at the next model boundary](0002-apply-model-switches-at-the-next-model-boundary.md)
+- [Re-derive budgets on switch and keep CLI overrides launch-scoped](0003-re-derive-budgets-on-switch-keep-cli-overrides-launch-scoped.md)
+- [Inspection checks are fail-open tripwires, not boundaries](0004-inspection-checks-are-fail-open-tripwires.md)
+- [Search and grep use a Go walk with RE2](0005-search-and-grep-use-a-go-walk-with-re2.md)

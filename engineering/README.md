@@ -13,6 +13,7 @@ its pages.
 - [Specs](specs/)
 - [Reference](reference/)
 - [Implementation](implementation/)
+- [Other files](other/)
 
 ## Authority order
 
