@@ -1,0 +1,307 @@
+version: 2
+sources:
+  docs/application.md: {sha256: "fa08d8b4ff541540a478627d0f3f6aca0d4bd57c12805224dc2dfa173d13040f", lines: 378}
+  docs/executable-extensions.md: {sha256: "54a1667ae75fd2028219a44e09e8eae5c7660bdfd26fb2516ee1718823c8216b", lines: 284}
+  docs/mcp-oauth.md: {sha256: "3a9685abd6120b8b2b74fa5996f632153d54190eb6b4bb1378620f0ddaf855f5", lines: 266}
+  docs/native.md: {sha256: "54a87daff95727a2f254f8f03b4ed467f1d84548c953894e099615b90b457165", lines: 535}
+  docs/plans/model-switch/common.md: {sha256: "0202b0f86aef886bccfe74372502e32a0abab994fe5ad32fd831873bf57105db", lines: 274}
+  docs/plans/model-switch/slice-1-engine.md: {sha256: "aa2f30b3a2cc5079cab9226916c5457c5e611aeb9d9a6ba49578f9b7e5aae9ec", lines: 176}
+  docs/plans/model-switch/slice-2-interface.md: {sha256: "22807f1b614c41d30f0b8b8c632c14fea59fc3ca617dedbc449d8e486db90d1f", lines: 80}
+  docs/plans/model-switch/slice-3-protocol.md: {sha256: "c130975dc1d2a325a8362ff8752728efb003fe852e694bb5f78e2017b33a8279", lines: 96}
+  docs/plans/scoped-inspection/amendments.md: {sha256: "32978a3ec8bf1b6778cd5a0a74e1218a51cd49ac93ece7a2623ae497410562f8", lines: 254}
+  docs/plans/scoped-inspection/common.md: {sha256: "f49d9f7639b5055eb752f8b942d1825e733f8f0e948a88afad148c07149e5c9a", lines: 538}
+  docs/plans/scoped-inspection/implementation.md: {sha256: "83f2507d8043ea3190247b9b53efc205500c627126173411a390a1a563b549c1", lines: 85}
+  docs/public-services.md: {sha256: "e7163b348687e15b65e7e7a13b9f71b30558946acfd9942fe60c2a9529517f4a", lines: 469}
+  docs/tooling.md: {sha256: "4b3c4ea7982110a489f142a3902c16bb8cc4228966637fb810a15a546df878a7", lines: 96}
+route: "4c42c044aab626d9904910b0866660777e9c7e7819fe5376eec89125e9406cea"
+entries:
+  - id: native-local-interface
+    from:
+      - {file: docs/native.md, lines: 1-86}
+      - {file: docs/native.md, lines: 120-167}
+    to: engineering/specs/native-local-interface.md
+    confidence: high
+    reason: "the v1 native contract: lifecycle, discovery, endpoints, loss and continuation"
+  - id: integration-status
+    from:
+      - {file: docs/native.md, lines: 87-119}
+    to: engineering/specs/integration-status.md
+    confidence: high
+    reason: "how the integration status snapshot works: fields, codes and surfaces"
+  - id: native-messages-v2
+    from:
+      - {file: docs/native.md, lines: 168-235}
+      - {file: docs/native.md, lines: 250}
+    to: engineering/specs/native-messages-v2.md
+    confidence: high
+    reason: "the adopted v2 message contract, its scheduler boundaries and the tests that cover it"
+  - id: model-selection
+    from:
+      - {file: docs/plans/model-switch/common.md, lines: 88}
+      - {file: docs/plans/model-switch/common.md, lines: 90-91}
+      - {file: docs/plans/model-switch/common.md, lines: 12-19}
+      - {file: docs/plans/model-switch/common.md, lines: 94-242}
+      - {file: docs/plans/model-switch/common.md, lines: 262-270}
+      - {file: docs/plans/model-switch/slice-1-engine.md, lines: 142-163}
+      - {file: docs/native.md, lines: 328-362}
+      - {file: docs/native.md, lines: 236-248}
+      - {file: docs/public-services.md, lines: 245-273}
+    header: {file: docs/plans/model-switch/common.md, lines: 84-85}
+    to: engineering/specs/model-selection.md
+    title: Model selection and switching
+    confidence: medium
+    reason: "how the provider/model pair is selected and switched; D3, D5 and D6 fail the ADR test and belong here"
+  - id: messaging-port
+    from:
+      - {file: docs/native.md, lines: 252-279}
+    to: engineering/specs/messaging-port.md
+    confidence: high
+    reason: "the opaque messaging port contract"
+  - id: conversation-titles
+    from:
+      - {file: docs/native.md, lines: 281-326}
+    to: engineering/specs/conversation-titles.md
+    confidence: high
+    reason: "the ky-title-v1 protocol and where titles show"
+  - id: compaction
+    from:
+      - {file: docs/native.md, lines: 363-447}
+    to: engineering/specs/compaction.md
+    confidence: high
+    reason: "compaction records, prepared input and read_history"
+  - id: retained-history
+    from:
+      - {file: docs/native.md, lines: 456-535}
+    to: engineering/specs/retained-history.md
+    confidence: high
+    reason: "the offline retained-history and summary protocols"
+  - id: application-composition
+    from:
+      - {file: docs/application.md, lines: 1-111}
+      - {file: docs/application.md, lines: 198-251}
+      - {file: docs/application.md, lines: 336-350}
+    to: engineering/specs/application-composition.md
+    confidence: high
+    reason: "the public app/lean boundary, per-run composition, private tools and the branded example"
+  - id: application-registry
+    from:
+      - {file: docs/application.md, lines: 113-196}
+    to: engineering/specs/application-registry.md
+    confidence: high
+    reason: "the registry JSON contract and paths --json; code comments cite this section"
+  - id: observation-plugins
+    from:
+      - {file: docs/application.md, lines: 253-334}
+    to: engineering/specs/observation-plugins.md
+    confidence: high
+    reason: "the compiled observation plugin contract"
+  - id: architecture-overview
+    from:
+      - {file: docs/application.md, lines: 352-378}
+      - {file: docs/plans/model-switch/common.md, lines: 35-38}
+    to: engineering/architecture/overview.md
+    title: Architecture overview
+    confidence: medium
+    reason: "how assembly, frontends and the engine connect, and the engine's catalog-blind layering"
+  - id: asset-resolution
+    from:
+      - {file: docs/public-services.md, lines: 1-96}
+      - {file: docs/public-services.md, lines: 456-469}
+    to: engineering/specs/asset-resolution.md
+    confidence: high
+    reason: "the public asset/assets/config services and per-file resolution"
+  - id: configuration
+    from:
+      - {file: docs/public-services.md, lines: 98-243}
+    to: engineering/specs/configuration.md
+    confidence: high
+    reason: "configuration merge, integration composition and invocation precedence"
+  - id: provider-models
+    from:
+      - {file: docs/public-services.md, lines: 275-420}
+    to: engineering/specs/provider-models.md
+    title: Provider-owned models and budgets
+    confidence: high
+    reason: "the models.yaml catalog and per-model budgets; the runtime error message points here"
+  - id: publish-litellm-limits
+    from:
+      - {file: docs/public-services.md, lines: 422-454}
+    to: docs/guides/publish-litellm-limits.md
+    confidence: medium
+    reason: "operator how-to for a LiteLLM gateway; it holds no Ky rule"
+  - id: executable-extensions
+    from:
+      - {file: docs/executable-extensions.md, lines: 1-284}
+    to: engineering/specs/executable-extensions.md
+    confidence: high
+    reason: "the ky-extension-v1 protocol, its lifecycle and input.transform"
+  - id: mcp-oauth
+    from:
+      - {file: docs/mcp-oauth.md, lines: 1-222}
+      - {file: docs/mcp-oauth.md, lines: 260-266}
+    to: engineering/specs/mcp-oauth.md
+    confidence: high
+    reason: "native MCP OAuth: login, callbacks, credential storage and lifecycle"
+  - id: verification-trials
+    from:
+      - {file: docs/native.md, lines: 448-454}
+      - {file: docs/mcp-oauth.md, lines: 224-258}
+    to: engineering/other/verification-trials.md
+    title: Verification trials
+    confidence: medium
+    reason: "records of past manual trials; evidence of one run, not a current rule"
+  - id: development
+    from:
+      - {file: docs/tooling.md, lines: 1-20}
+    to: engineering/reference/development.md
+    confidence: high
+    reason: "pins, make targets, CI, setup and attribution; scripts cite this for attribution"
+  - id: releases
+    from:
+      - {file: docs/tooling.md, lines: 22-96}
+    to: engineering/reference/releases.md
+    title: Releases
+    confidence: high
+    reason: "release steps, stable and unstable tracks and repository settings"
+  - id: switch-surfaces
+    from:
+      - {file: docs/plans/model-switch/common.md, lines: 82-86}
+      - {file: docs/plans/model-switch/common.md, lines: 92}
+      - {file: docs/plans/model-switch/common.md, lines: 256-259}
+    to: engineering/decisions/0001-switch-models-only-through-owner-channels.md
+    title: Switch models only through explicit owner channels
+    confidence: high
+    reason: "rejects an agent switch tool, slash commands and inline interception (D1, D7, VETO-1); sets a rule every frontend obeys: Enter text stays verbatim"
+  - id: switch-timing
+    from:
+      - {file: docs/plans/model-switch/common.md, lines: 87}
+    header: {file: docs/plans/model-switch/common.md, lines: 84-85}
+    to: engineering/decisions/0002-apply-model-switches-at-the-next-model-boundary.md
+    title: Apply model switches at the next model boundary
+    confidence: medium
+    reason: "rejects refuse-while-active, which the plan marks as re-confirmable (D2)"
+  - id: switch-budgets
+    from:
+      - {file: docs/plans/model-switch/common.md, lines: 89}
+      - {file: docs/plans/model-switch/common.md, lines: 260-261}
+    header: {file: docs/plans/model-switch/common.md, lines: 84-85}
+    to: engineering/decisions/0003-re-derive-budgets-on-switch-keep-cli-overrides-launch-scoped.md
+    title: Re-derive budgets on switch and keep CLI overrides launch-scoped
+    confidence: medium
+    reason: "rejects reapplying CLI overrides on a switch; code comments in assembly cite D4"
+    aliases: [D4]
+  - id: inspection-tripwires
+    from:
+      - {file: docs/plans/scoped-inspection/common.md, lines: 31-38}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 40-42}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 181-186}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 189-193}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 203-205}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 369-371}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 414-417}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 430-432}
+    to: engineering/decisions/0004-inspection-checks-are-fail-open-tripwires.md
+    title: Inspection checks are fail-open tripwires, not boundaries
+    confidence: high
+    reason: "rejects refusal on doubt, a wide flag, a model-call classifier and refusing a moved anchor (D3, D4, D6, D10, VETO-1, VETO-7); a rule the prompt, tools and README obey"
+  - id: inspection-engine
+    from:
+      - {file: docs/plans/scoped-inspection/common.md, lines: 176-180}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 433-435}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 437-538}
+      - {file: docs/plans/scoped-inspection/amendments.md, lines: 241-254}
+    to: engineering/decisions/0005-search-and-grep-use-a-go-walk-with-re2.md
+    title: Search and grep use a Go walk with RE2
+    confidence: high
+    reason: "rejects system find/grep, ripgrep and extra Go libraries (D2, D9, VETO-8); a later reader will ask why not rg"
+  - id: workspace-anchor
+    from:
+      - {file: docs/plans/scoped-inspection/common.md, lines: 172-175}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 221-225}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 375-378}
+      - {file: docs/plans/scoped-inspection/amendments.md, lines: 24-41}
+      - {file: docs/plans/scoped-inspection/amendments.md, lines: 69-86}
+      - {file: docs/plans/scoped-inspection/amendments.md, lines: 227-239}
+      - {file: docs/plans/scoped-inspection/implementation.md, lines: 7-20}
+    to: engineering/specs/workspace-anchor.md
+    title: Workspace anchor identity
+    confidence: medium
+    reason: "how a conversation's directory identity is recorded and checked, as built"
+  - id: bash-walk-check
+    from:
+      - {file: docs/plans/scoped-inspection/common.md, lines: 230-233}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 247-269}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 379-384}
+      - {file: docs/plans/scoped-inspection/amendments.md, lines: 43-52}
+      - {file: docs/plans/scoped-inspection/amendments.md, lines: 90-132}
+      - {file: docs/plans/scoped-inspection/implementation.md, lines: 22-39}
+      - {file: docs/plans/scoped-inspection/implementation.md, lines: 43-45}
+    to: engineering/specs/bash-walk-check.md
+    title: Bash walk check
+    confidence: medium
+    reason: "the bash walk tripwire and its wording, as built; a test comment cites I-3"
+    aliases: [I-3]
+  - id: inspection-tools
+    from:
+      - {file: docs/plans/scoped-inspection/common.md, lines: 17-29}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 104-110}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 187-188}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 194-199}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 271-332}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 345-368}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 373-374}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 385-397}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 418-425}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 427-429}
+      - {file: docs/plans/scoped-inspection/amendments.md, lines: 151-210}
+      - {file: docs/plans/scoped-inspection/implementation.md, lines: 47-67}
+    to: engineering/specs/inspection-tools.md
+    title: Search, grep, read and edit tools
+    confidence: medium
+    reason: "the inspection tool parameters, output framing and binary rules, as built"
+  - id: bash-cost-visibility
+    from:
+      - {file: docs/plans/scoped-inspection/common.md, lines: 334-343}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 426}
+    to: engineering/implementation/bash-cost-visibility-plan.md
+    title: Bash cost visibility plan
+    confidence: high
+    reason: "deferred work item I-8 and its default (VETO-5); a plan, not built"
+  - id: model-switch-plan
+    from:
+      - {file: docs/plans/model-switch/common.md, lines: 1-10}
+      - {file: docs/plans/model-switch/common.md, lines: 21-34}
+      - {file: docs/plans/model-switch/common.md, lines: 39-80}
+      - {file: docs/plans/model-switch/common.md, lines: 244-254}
+      - {file: docs/plans/model-switch/common.md, lines: 272-274}
+      - {file: docs/plans/model-switch/slice-1-engine.md, lines: 1-141}
+      - {file: docs/plans/model-switch/slice-1-engine.md, lines: 165-176}
+      - {file: docs/plans/model-switch/slice-2-interface.md, lines: 1-80}
+      - {file: docs/plans/model-switch/slice-3-protocol.md, lines: 1-96}
+    to: engineering/other/model-switch-plan.md
+    title: Model switch plan
+    confidence: medium
+    reason: "plan-time code grounding, work items and touch points of shipped slices; their lasting facts are in the specs"
+  - id: scoped-inspection-plan
+    from:
+      - {file: docs/plans/scoped-inspection/common.md, lines: 1-15}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 44-103}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 111-170}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 200-202}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 207-220}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 226-228}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 234-246}
+      - {file: docs/plans/scoped-inspection/common.md, lines: 399-412}
+      - {file: docs/plans/scoped-inspection/amendments.md, lines: 1-22}
+      - {file: docs/plans/scoped-inspection/amendments.md, lines: 54-67}
+      - {file: docs/plans/scoped-inspection/amendments.md, lines: 88}
+      - {file: docs/plans/scoped-inspection/amendments.md, lines: 134-149}
+      - {file: docs/plans/scoped-inspection/amendments.md, lines: 212-225}
+      - {file: docs/plans/scoped-inspection/implementation.md, lines: 1-5}
+      - {file: docs/plans/scoped-inspection/implementation.md, lines: 40-42}
+      - {file: docs/plans/scoped-inspection/implementation.md, lines: 69-85}
+    to: engineering/other/scoped-inspection-plan.md
+    title: Scoped inspection plan
+    confidence: medium
+    reason: "plan-time grounding, superseded predicates, slice order and review notes; amendments already applied to the specs"
+excluded: []
