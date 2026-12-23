@@ -11,14 +11,18 @@ the page here is wrong.
 These pages are the tutorials. Each one takes you through a first use,
 step by step.
 
-No pages yet.
+- [All pages](getting-started/)
+- [Run ky against an office LiteLLM gateway](getting-started/office-litellm.md)
 
 ## Guides
 
 These pages are the how-to guides. Each one shows how to do one task.
 
 - [All pages](guides/)
+- [Add Agent Skills](guides/add-agent-skills.md)
+- [Connect MCP servers](guides/connect-mcp-servers.md)
 - [Publishing LiteLLM limits](guides/publish-litellm-limits.md)
+- [Show ky in the Herdr sidebar](guides/show-ky-in-herdr.md)
 
 ## Reference
 

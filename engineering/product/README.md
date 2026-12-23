@@ -6,4 +6,4 @@ builds, for whom, and why, and what it does not do. They change only when
 the direction of the product changes. All readers start here, technical
 or not.
 
-No pages yet.
+- [ky vision](vision.md)

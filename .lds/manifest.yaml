@@ -7,22 +7,71 @@ files:
     vars:
       engineering: ../engineering/
       explanation: No pages yet.
-      getting_started: No pages yet.
+      getting_started: |-
+        - [All pages](getting-started/)
+        - [Run ky against an office LiteLLM gateway](getting-started/office-litellm.md)
       guides: |-
         - [All pages](guides/)
+        - [Add Agent Skills](guides/add-agent-skills.md)
+        - [Connect MCP servers](guides/connect-mcp-servers.md)
         - [Publishing LiteLLM limits](guides/publish-litellm-limits.md)
+        - [Show ky in the Herdr sidebar](guides/show-ky-in-herdr.md)
       other: ""
       reference: No pages yet.
       stay: ""
-    rendered: sha256:297f7ef84f5deaa95ddeac307c70fbc1001e5e05617ffe399cff810a2988fa49
+    rendered: sha256:5034f5d4f8df40f395e03ba0ea3302b62e36350b0ba0c9ad9561509f37961233
+  - path: docs/getting-started/README.md
+    asset: templates/readme-user-type.md
+    source: embedded
+    template: sha256:ae12f654b78bf6c2bb7d1c1ed82a15f506d364ec7e80a54c66e9efc7d0480942
+    vars:
+      index: '- [Run ky against an office LiteLLM gateway](office-litellm.md)'
+      title: Getting started
+    rendered: sha256:21fe4a940df12e068d7c9b4fde19ecc9ee67d7c4f9db6519e3dec501c2b5ba4d
+  - path: docs/getting-started/office-litellm.md
+    asset: templates/user-getting-started.md
+    source: embedded
+    template: sha256:c4c0f3844fb47b2cbe8a4ec32d846b21b93dcf3e59e154db3f7cb5255edf6f76
+    vars:
+      date: "2026-12-22"
+      title: Run ky against an office LiteLLM gateway
+    rendered: sha256:0683bb8aa9d2d56376e4f2dc499bc21103978bcbe5bf4fd3963c20d494e89b68
   - path: docs/guides/README.md
     asset: templates/readme-user-type.md
     source: embedded
     template: sha256:ae12f654b78bf6c2bb7d1c1ed82a15f506d364ec7e80a54c66e9efc7d0480942
     vars:
-      index: '- [Publishing LiteLLM limits](publish-litellm-limits.md)'
+      index: |-
+        - [Add Agent Skills](add-agent-skills.md)
+        - [Connect MCP servers](connect-mcp-servers.md)
+        - [Publishing LiteLLM limits](publish-litellm-limits.md)
+        - [Show ky in the Herdr sidebar](show-ky-in-herdr.md)
       title: Guides
-    rendered: sha256:d73856a902c54ab10412b93adad381c384949dc08ae22f0af13b04189bb6a5a9
+    rendered: sha256:84b150893c5246c1f27760a1f75db5971d10dc3c881e2ad160bcc00110f3dba5
+  - path: docs/guides/add-agent-skills.md
+    asset: templates/user-guide.md
+    source: embedded
+    template: sha256:b6c8dee8cebab347006a020cb2e69f68dc006f860d6ab058487b2fffcba235ba
+    vars:
+      date: "2026-12-22"
+      title: Add Agent Skills
+    rendered: sha256:3326b513e1c70a8c0a270f6c4db34693ce8007235d68c5b442815f1eba4e7f8d
+  - path: docs/guides/connect-mcp-servers.md
+    asset: templates/user-guide.md
+    source: embedded
+    template: sha256:b6c8dee8cebab347006a020cb2e69f68dc006f860d6ab058487b2fffcba235ba
+    vars:
+      date: "2026-12-22"
+      title: Connect MCP servers
+    rendered: sha256:a7f6f8624deb991b39044b2d237cb3565ebf8ad98e29c92ceb6694c5b93bdc1e
+  - path: docs/guides/show-ky-in-herdr.md
+    asset: templates/user-guide.md
+    source: embedded
+    template: sha256:b6c8dee8cebab347006a020cb2e69f68dc006f860d6ab058487b2fffcba235ba
+    vars:
+      date: "2026-12-22"
+      title: Show ky in the Herdr sidebar
+    rendered: sha256:2221da8f4a22886683f5a6c2253351d03f814f066737b3d22ad6d1f937bb95b4
   - path: engineering/README.md
     asset: templates/readme-engineering.md
     source: embedded
@@ -60,12 +109,12 @@ files:
     template: sha256:2adc11e34f0088353d333ff622dee51e70f3cb3fdb79e1646f859feffed3ae5f
     vars:
       index: |-
-        - [Switch models only through explicit owner channels](0001-switch-models-only-through-owner-channels.md)
-        - [Apply model switches at the next model boundary](0002-apply-model-switches-at-the-next-model-boundary.md)
-        - [Re-derive budgets on switch and keep CLI overrides launch-scoped](0003-re-derive-budgets-on-switch-keep-cli-overrides-launch-scoped.md)
-        - [Inspection checks are fail-open tripwires, not boundaries](0004-inspection-checks-are-fail-open-tripwires.md)
-        - [Search and grep use a Go walk with RE2](0005-search-and-grep-use-a-go-walk-with-re2.md)
-    rendered: sha256:e5dc1e7b24cff7fc1bd7842d552c4d918c7a26066dcc7b8d3e56d943dc693b11
+        - [ADR-0001: Switch models only through explicit owner channels](0001-switch-models-only-through-owner-channels.md)
+        - [ADR-0002: Apply model switches at the next model boundary](0002-apply-model-switches-at-the-next-model-boundary.md)
+        - [ADR-0003: Re-derive budgets on switch and keep CLI overrides launch-scoped](0003-re-derive-budgets-on-switch-keep-cli-overrides-launch-scoped.md)
+        - [ADR-0004: Inspection checks are fail-open tripwires, not boundaries](0004-inspection-checks-are-fail-open-tripwires.md)
+        - [ADR-0005: Search and grep use a Go walk with RE2](0005-search-and-grep-use-a-go-walk-with-re2.md)
+    rendered: sha256:0f866cb99dedebcdd2b22c205cbc7b6593d5184f08d78e60e7de4e27944ff1ee
   - path: engineering/implementation/README.md
     asset: templates/readme-implementation.md
     source: embedded
@@ -88,24 +137,51 @@ files:
     source: embedded
     template: sha256:7c929b09e256692f06ecce2edfb3409eb5dab53c9b5b58e7672cdc03ae6b457a
     vars:
-      index: No pages yet.
-    rendered: sha256:c0c7f5e93af312e6ee0769ffe6b1174e47a4efc816e50392590ce339bb5d6a2e
+      index: '- [ky vision](vision.md)'
+    rendered: sha256:b1369f00e8da34e3955516314e291962f6e624865224d56758bf894d39687a17
+  - path: engineering/product/vision.md
+    asset: templates/prd-lean.md
+    source: embedded
+    template: sha256:51bc1c68140f2d6f9fe1101a1f3a8df9c4c5eb767920a6aba33665369b57127b
+    vars:
+      date: "2026-12-22"
+      title: ky vision
+    rendered: sha256:601391313c2cceb77429eae455c41e4730f7912dcfcac98903184bd3582ad37c
   - path: engineering/reference/README.md
     asset: templates/readme-reference.md
     source: embedded
     template: sha256:0e51932cbaa81dcae20424748e9eeed262ef80858df5ec032ac67f258f9bc652
     vars:
       index: |-
-        - [Development hygiene](development.md)
+        - [ky and kyl CLI](cli.md)
+        - [Configuration keys](configuration.md)
+        - [Development and build](development.md)
         - [Former IDs](former-ids.md)
         - [Releases](releases.md)
-    rendered: sha256:ee023dfbe93b509fb83b5df2d442ce590b2d3ab3e2998b515d733a5a373873cd
+    rendered: sha256:05e8ce1b575288c7d351b72202bde55c8cd4ccf4150b4c1c9d3106ad909c9b0b
+  - path: engineering/reference/cli.md
+    asset: templates/reference-cli.md
+    source: embedded
+    template: sha256:16c5bbd52ad9f7f1ed3db4fa56c90c69bf66489d08aba3fe33d45b2ad471b431
+    vars:
+      date: "2026-12-22"
+      title: ky and kyl CLI
+    rendered: sha256:a3bc24d977a497306441c99c904c88a612d000349ad53374dbef9273bb4af64f
+  - path: engineering/reference/configuration.md
+    asset: templates/reference-config.md
+    source: embedded
+    template: sha256:b98ae24903be306963ddfbf16dc85800570c26f71b573c18b60b1e7a85948615
+    vars:
+      date: "2026-12-22"
+      title: Configuration keys
+    rendered: sha256:6abb6fed36882225c3350b497e03030accf36ef272de254ed934f4a12437e5dd
   - path: engineering/specs/README.md
     asset: templates/readme-specs.md
     source: embedded
     template: sha256:f0cbb7a2cfaff1b493b0111843cd7c54efadeea961f87b2240016780cbde9797
     vars:
       index: |-
+        - [Agent Skills](agent-skills.md)
         - [Public application composition](application-composition.md)
         - [Application registry](application-registry.md)
         - [Public configuration and assets](asset-resolution.md)
@@ -114,15 +190,68 @@ files:
         - [Configuration merge and application precedence](configuration.md)
         - [Optional native conversation titles](conversation-titles.md)
         - [Executable extensions](executable-extensions.md)
+        - [Herdr agent presence](herdr-presence.md)
         - [Search, grep, read and edit tools](inspection-tools.md)
         - [Current integration status](integration-status.md)
         - [Native MCP OAuth](mcp-oauth.md)
+        - [MCP tools](mcp-tools.md)
         - [Optional opaque messaging port](messaging-port.md)
         - [Model selection and switching](model-selection.md)
-        - [ky local interface and standalone messaging](native-local-interface.md)
+        - [Native local interface](native-local-interface.md)
         - [Adopted v2 message contract](native-messages-v2.md)
         - [Compiled observation plugins](observation-plugins.md)
+        - [Provider diagnostics](provider-diagnostics.md)
         - [Provider-owned models and budgets](provider-models.md)
         - [Offline retained-history interface](retained-history.md)
+        - [Terminal frontends](terminal-frontends.md)
+        - [Terminal program status](terminal-status.md)
         - [Workspace anchor identity](workspace-anchor.md)
-    rendered: sha256:e17da6cfd5385564d78a82b8a2a69211cd51fa9c4cfc32ac5fc37f4893d0988f
+    rendered: sha256:d7d2849bdfd8d508d14aee1fa4e5c8aaaaad8522905a0651b13098d1eba5af4e
+  - path: engineering/specs/agent-skills.md
+    asset: templates/spec-feature.md
+    source: embedded
+    template: sha256:756e29a9de1e9c26245c76a2807fa475416b6461db0476c39c627e6401f817a2
+    vars:
+      date: "2026-12-22"
+      title: Agent Skills
+    rendered: sha256:51238f113d05db16c4997776bf4b06ebfe3a580773bbff7d82f46d8423cc1426
+  - path: engineering/specs/herdr-presence.md
+    asset: templates/spec-feature.md
+    source: embedded
+    template: sha256:756e29a9de1e9c26245c76a2807fa475416b6461db0476c39c627e6401f817a2
+    vars:
+      date: "2026-12-22"
+      title: Herdr agent presence
+    rendered: sha256:fe588fba212c51df928664a56057f246803e78b234d888edb52890f6fe5635af
+  - path: engineering/specs/mcp-tools.md
+    asset: templates/spec-feature.md
+    source: embedded
+    template: sha256:756e29a9de1e9c26245c76a2807fa475416b6461db0476c39c627e6401f817a2
+    vars:
+      date: "2026-12-22"
+      title: MCP tools
+    rendered: sha256:f6786209fe2491d336a0f15430fa25c2c1ab04a5b390bbbde41ba4031293cf75
+  - path: engineering/specs/provider-diagnostics.md
+    asset: templates/spec-feature.md
+    source: embedded
+    template: sha256:756e29a9de1e9c26245c76a2807fa475416b6461db0476c39c627e6401f817a2
+    vars:
+      date: "2026-12-22"
+      title: Provider diagnostics
+    rendered: sha256:f81c25196b5aa9b839f5ba66bc9bef58b4c4100951706e8d5bf144a5ab87bed7
+  - path: engineering/specs/terminal-frontends.md
+    asset: templates/spec-feature.md
+    source: embedded
+    template: sha256:756e29a9de1e9c26245c76a2807fa475416b6461db0476c39c627e6401f817a2
+    vars:
+      date: "2026-12-22"
+      title: Terminal frontends
+    rendered: sha256:24172ce8b83672289fa540e8f15bda5e46c537bb555fcc10b4a19b9fdf0cc4f1
+  - path: engineering/specs/terminal-status.md
+    asset: templates/spec-feature.md
+    source: embedded
+    template: sha256:756e29a9de1e9c26245c76a2807fa475416b6461db0476c39c627e6401f817a2
+    vars:
+      date: "2026-12-22"
+      title: Terminal program status
+    rendered: sha256:5df260efdcda6a4b8fc27452cb3c4caeb2ee5e4069b6198319acddab3887b73d
