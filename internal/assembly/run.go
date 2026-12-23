@@ -180,7 +180,7 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 		// something would be exactly the fallback this project declines to offer.
 		a, err := resolver.ReadDefault("examples/models.yaml")
 		if err != nil {
-			return fmt.Errorf("%s ships no models.yaml example; see docs/public-services.md", name)
+			return fmt.Errorf("%s ships no models.yaml example; see engineering/specs/provider-models.md", name)
 		}
 		if _, err := out.Write(a.Bytes); err != nil {
 			return err
@@ -367,7 +367,7 @@ func Run(ctx context.Context, args []string, spec application.Spec, frontend Fro
 	}
 	// A switch re-derives its request sizes from file configuration and the
 	// selected definition, never from this invocation's flags: CLI overrides
-	// are launch-scoped (docs/plans/model-switch/common.md, decision D4). The
+	// are launch-scoped (engineering/decisions/0003-re-derive-budgets-on-switch-keep-cli-overrides-launch-scoped.md). The
 	// copy is taken before the effective values are written back into settings.
 	ordinary := settings
 	session.Model, session.Provider = *model, *provider

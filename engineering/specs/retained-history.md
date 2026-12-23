@@ -1,5 +1,13 @@
 # Offline retained-history interface
 
+**Date**: 2026-12-07
+
+**Status**: implemented
+
+---
+
+## Overview
+
 `ky retained-history --store /absolute/existing/store` (also `kyl`) lists saved
 conversation metadata with `protocol: "ky-retained-v1"`, the native `store_id`
 and `conversations`. Adding `--conversation <native-id>` selects exactly that
@@ -8,6 +16,16 @@ Record envelopes, sequence gaps, unknown kinds and raw JSON are preserved; this
 is not a prepared/compacted model-input view. Missing conversations fail rather
 than selecting a recent conversation. Store and metadata/records come from one
 SQLite read transaction. No live execution ID or control handle is invented.
+
+**Related Documents**:
+
+- [Native local interface](native-local-interface.md)
+- [Compaction, raw history and prepared input](compaction.md)
+- [Optional native conversation titles](conversation-titles.md)
+
+---
+
+## Read-only access
 
 Unlike the legacy `--list`/`--history` path, this command runs before application
 configuration, extensions, providers, owner locks, runtime discovery or engine
@@ -35,6 +53,8 @@ Readers that do not see that exact capability keep using ordinary conversation
 exports without probing another command. Both `ky` and `kyl` implement the same
 shared reader; the lightweight executable does not have a separate store engine.
 
+### Summary request
+
 After filtering inventory by enabled read scope and excluding qualified live
 owners, call `retained-history --store /absolute/existing/store --summaries`.
 Supply JSON on stdin (not transcript data or an unbounded argv list):
@@ -57,12 +77,16 @@ metadata, `revision` and optional `run_ended`. No original record bodies are
 returned. Request input is bounded to 64 MiB as a transport protection, not a
 conversation or retention quota.
 
+### Revision and run end
+
 `revision` is lowercase SHA-256 of the JSON array of original records in sequence
 order, with the same field shape/JSON escaping as ordinary exports; empty history
 hashes `[]`. Positive strictly increasing positions are required, but gaps are
 valid. `run_ended` is the latest valid RFC3339Nano `ended` timestamp after the
 Unix epoch among `run` records, normalized to UTC. Creation time is separate
 metadata, so consumers retain their own creation-versus-run activity rule.
+
+### Summary errors
 
 An individual missing/moved target returns `error: "target_changed"`; invalid
 records return `invalid_history`, and a record query/read fault returns
@@ -72,9 +96,19 @@ transaction or malformed request fails the command rather than publishing a
 successful empty batch. Consumers may recover through fresh qualified exports;
 they must distinguish a broken advertised capability from an older reader.
 
+### Cost
+
 Summaries stream each selected history through the digest calculation; they do
 not cache records, persist summary state, change schemas or avoid native record
 scans. They reduce helper startup and full-history transport for discovery.
 Metadata/content are reread each invocation, including same-head replacement
 bytes and title-only changes. Native paging, watches, live history-head caching,
 execution/control qualification and owner lifecycle are unchanged.
+
+---
+
+## Revision History
+
+| Version | Date | Changes |
+| --- | --- | --- |
+| 1 | 2026-12-07 | Initial version |

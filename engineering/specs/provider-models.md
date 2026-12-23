@@ -1,6 +1,12 @@
 # Provider-owned models and budgets
 
-## Provider-owned models
+**Date**: 2026-12-06
+
+**Status**: implemented
+
+---
+
+## Overview
 
 Optional `models.yaml` uses ordinary **per-file** asset resolution: user, share,
 then embedded file. Missing means no definitions; an empty file means an empty
@@ -8,6 +14,23 @@ catalog. There is no `models.default.yaml`, entry merge, alias or preset layer.
 `config.LoadModels(resolver)` returns typed definitions and file origin;
 `Resolve(provider, model)` checks an exact pair and supported connection without
 reading keys. Xy can embed its own file and use the loader independently.
+A direct connection with no named provider takes its sizes from
+[per-model budgets](#per-model-budgets) instead.
+
+**Related Documents**:
+
+- [Model selection and switching](model-selection.md)
+- [ADR-0003: Re-derive budgets on switch and keep CLI overrides launch-scoped](../decisions/0003-re-derive-budgets-on-switch-keep-cli-overrides-launch-scoped.md)
+- [Public configuration and assets](asset-resolution.md)
+- [Configuration merge and application precedence](configuration.md)
+- [Public application composition](application-composition.md)
+- [Compaction, raw history and prepared input](compaction.md)
+
+---
+
+## Provider-owned models
+
+### Starting catalog example
 
 `--print-models-example` writes a commented starting catalog to stdout. It resolves the
 asset name `examples/models.yaml` through the installed and embedded layers only: a
@@ -17,6 +40,8 @@ documentation rather than something they configure. Its bytes are never loaded a
 definitions, and nothing is installed on anyone's behalf: the catalog above still has
 no merge, alias or preset layer, and an example that quietly defined models would be
 precisely the fallback this design declines.
+
+### Catalog format
 
 ```yaml
 version: 1
@@ -61,6 +86,8 @@ errors. A null where a mapping belongs, as in `Aboleth: ~`, `limits: ~` or
 `defaults: ~`, declares the empty mapping there, so `Aboleth: ~` is the
 shortest model entry: the exact ID alone, with its capacity left unknown.
 
+### Limits and request defaults
+
 `limits.context_window` feeds existing automatic sizing; omitted/zero is unknown.
 `limits.max_output` is declared capacity, not a chosen `max_tokens` or reply
 reserve. Ordinary `max_output` and resolved summary allowances above a known
@@ -73,6 +100,8 @@ prove a server default fits. Existing reserve/recent policy is unchanged.
 then common ordinary `max_output` and engine compaction defaults. Named models
 never inherit unqualified `model_budgets` by alias coincidence. Capacity
 is metadata, not exact token counting or a conversation/tool-use quota.
+
+### Provider and model resolution
 
 Resolve provider and model separately: CLI, then nonempty `KY_PROVIDER`/`KY_MODEL`
 (`XY_…` for Xy), then saved pair on resume, or file defaults for new conversations.
@@ -93,6 +122,8 @@ source stay behind its name, because naming it is an operator act rather than a
 resemblance. The sentence is suppressed whenever the match is ambiguous, absent or not
 usable on its own.
 
+### Listing models
+
 `--list-models` returns sorted provider/model pairs with their display names,
 protocol, support status, declared limits, request defaults and file origin. The
 IDs stay the identifiers; each entry also carries `provider_display_name` and
@@ -100,7 +131,12 @@ IDs stay the identifiers; each entry also carries `provider_display_name` and
 contact providers, load `config.yaml`, initialize extensions/listeners or create
 a history store. Saved history commands bypass model definitions entirely.
 
+### Execution capture
+
 An execution captures connection/model settings through work, tools and summaries.
+An owner can switch the pair inside a running execution; the switch applies at
+the next model boundary, as described in
+[model selection and switching](model-selection.md).
 The next invocation reads current definitions, including intentional endpoint or
 credential-source edits, without endpoint reconfirmation. The saved pair is
 authoritative metadata, persisted under execution ownership with no raw-history
@@ -146,3 +182,9 @@ These settings constrain individual requests and context maintenance, not tool
 use, conversation lifetime or account spend. They are operator-supplied settings,
 not discovered or verified backend capacity. Ky does not query provider metadata
 or change gateway configuration.
+
+## Revision History
+
+| Version | Date | Changes |
+| --- | --- | --- |
+| 1 | 2026-12-06 | Initial version |

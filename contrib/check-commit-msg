@@ -2,7 +2,7 @@
 # contrib/check-commit-msg — pre-commit commit-msg hook entry. Rejects any
 # commit message that isn't conventional-commit shaped. This applies to new
 # commits, not the existing scaffold history. pre-commit passes the file as $1.
-# Adapted from Toolsmith; attribution: docs/tooling.md.
+# Adapted from Toolsmith; attribution: engineering/reference/development.md.
 set -euo pipefail
 
 msg_file="$1"

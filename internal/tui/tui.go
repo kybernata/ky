@@ -1393,8 +1393,9 @@ func spinnerFrame(ticks int) string {
 }
 
 // phaseWord capitalizes one of the loop's own status words for display. The wire
-// values stay lowercase — docs/native.md publishes them as the state field's
-// vocabulary — and a tool name is an identifier the provider registered, so it
+// values stay lowercase — engineering/specs/native-local-interface.md
+// publishes them as the state field's vocabulary — and a tool name is an
+// identifier the provider registered, so it
 // passes through exactly as named. Applying it twice changes nothing, so callers
 // that produce a label from either side of the smoothing need no coordination.
 func phaseWord(label string) string {

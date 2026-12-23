@@ -2,14 +2,12 @@
 
 ## Model switching from inside the app — shared handoff
 
-Status: planning artifact. Slice 1 is implemented (see the implementation
-record in `slice-1-engine.md`); slices 2 and 3 are not started. The
-decisions in §3 are settled with the application owner; the items in §9 are
-open sub-decisions whose defaults stand unless vetoed.
-
-Reading order: this file, then `slice-1-engine.md`, `slice-2-interface.md`,
-`slice-3-protocol.md`. Slice 1 is the prerequisite for both later slices;
-slices 2 and 3 are independent of each other.
+Reading order: the [model selection spec](../specs/model-selection.md), this
+section, then [Slice 1](#slice-1--engine-primitive-and-thin-tui-trigger),
+[Slice 2](#slice-2--the-real-picker-and-owner-feedback) and
+[Slice 3](#slice-3--the-native-protocol-and-receipts). Slice 1 is the
+prerequisite for both later slices; slices 2 and 3 are independent of each
+other.
 
 ### 2. Grounding — how model selection works today
 
@@ -31,7 +29,9 @@ Facts an implementer must know. Each is anchored where it lives in the code.
   *outside the engine lock*; `summarize()` snapshots `p := e.Provider`;
   `extensions.configureToolDefinitions` writes `e.Provider.Tools` under
   the lock. This is benign today only because nothing mutates the provider
-  after startup. Slice 1's snapshot refactor (§4.3) makes mutation safe.
+  after startup. Slice 1's snapshot refactor
+  ([run-scoped provider snapshots](../specs/model-selection.md#run-scoped-provider-snapshots))
+  makes mutation safe.
 - **Per-run evidence already exists.** `run_start` records carry
   `{target, provider, api, model}`; compaction records carry
   provider/model/endpoint. A mid-session switch is visible in history even
@@ -51,7 +51,7 @@ Facts an implementer must know. Each is anchored where it lives in the code.
   fact about the endpoint"; without it, pricing falls back to the
   one-byte-per-token ceiling. A model switch changes the endpoint's
   tokenizer, so the ratio must go too — this needs a new reset distinct
-  from `discardBase` (§4.2 step 5).
+  from `discardBase` ([accounting reset](../specs/model-selection.md#accounting-reset)).
 - **Three frontends share one engine.** Full TUI (`internal/tui`; F6 manual
   compaction is the precedent for a TUI-local control with no protocol
   surface), inline `kyl` (`internal/inline`; lines submit verbatim, no
@@ -66,37 +66,37 @@ Facts an implementer must know. Each is anchored where it lives in the code.
   surface-appropriate and deliberately unmirrored.
 - **Timing vocabulary exists.** Messaging `when: next_model_boundary |
   after_current_run`; "newly admitted messages wait until the next valid
-  model-input boundary" (`docs/native.md`). A pending switch rides the
+  model-input boundary" ([local interface](../specs/native-local-interface.md#compatible-v1-endpoints)). A pending switch rides the
   same seam (D2).
 
 ### 8. Shipped-documentation touch points
 
-- Slice 1: README "Run" section (F7), `docs/public-services.md` (switch
-  policy: re-derivation, launch-scoped overrides with the auto-compact
-  exception, and the resume wording — resume retains the saved pair, and an
-  in-session switch *changes* the saved pair).
+- Slice 1: README "Run" section (F7), the
+  [model selection spec](../specs/model-selection.md) (switch policy:
+  re-derivation, launch-scoped overrides with the auto-compact exception,
+  and the resume wording — resume retains the saved pair, and an in-session
+  switch *changes* the saved pair).
 - Slice 2: picker/help-row documentation; the direct-route ID-change row.
-- Slice 3: `docs/native.md` (endpoint, capabilities, receipt semantics);
-  `docs/public-services.md` cross-reference.
-
-### 9. Open sub-decisions — defaults stand unless vetoed
-
-D2 is also re-confirmable: it was settled as next-model-boundary on the
-owner's request for a take, with the refuse-while-active counterargument
-recorded in the rationale. Flag it if the argument flips you.
+- Slice 3: [native model selection](../specs/model-selection.md#native-model-selection)
+  (endpoint, capabilities, receipt semantics); cross-reference from the
+  switch policy.
 
 ## Slice 1 — engine primitive and thin TUI trigger
 
-Read `common.md` first; this slice implements common §4 in full.
+Read the [model selection spec](../specs/model-selection.md) first; this
+slice implements its [engine behavior](../specs/model-selection.md#behavior)
+in full.
 
 Status: **implemented.** The engine seam is `internal/harness/switch.go`
 (plus the engine/compaction/store seams it threads through), the assembly
 resolver is `internal/assembly/models.go`, and the F7 sheet is in
 `internal/tui/tui.go`. Tests: `internal/harness/switch_test.go`,
 `internal/harness/switch_internal_test.go` (in-package for the internal
-pricing state), `internal/tui/picker_test.go`. See the implementation record
-at the end of this file for corrections made while building it and for the
-one acceptance item still open.
+pricing state), `internal/tui/picker_test.go`. See
+[boundary timing](../specs/model-selection.md#boundary-timing) and
+[state surface](../specs/model-selection.md#state-surface) for corrections
+made while building it, and the end of this section for the one acceptance
+item still open.
 
 ### Goal
 
@@ -119,23 +119,31 @@ slices 2 and 3 add surface and protocol without changing them.
 
 #### 1. Harness: the seam (`internal/harness`)
 
-- `ModelChoice`, `ModelSelection`, `ModelSource` types per common §4.1;
+- `ModelChoice`, `ModelSelection`, `ModelSource` types per
+  [the `ModelSource` seam](../specs/model-selection.md#offline-validation-and-the-modelsource-seam);
   `Engine.ModelSource` field (nil = switching unsupported).
-- `Engine.SelectModel(provider, model string) (outcome, error)` per common
-  §4.2: validate under the lock, resolve offline, apply immediately when
+- `Engine.SelectModel(provider, model string) (outcome, error)` per
+  [admission](../specs/model-selection.md#admission) and
+  [application order](../specs/model-selection.md#application-order):
+  validate under the lock, resolve offline, apply immediately when
   disengaged or record pending when engaged; supersede on second pending;
   journal `pending` at admission when not immediate and `applied` at
-  application; apply per the six-step order in §4.2.
+  application; apply in the planned six-step order (the shipped order is in
+  [application order](../specs/model-selection.md#application-order)).
 - Pending switch application at the boundary seam in `work()`
   (`internal/harness/engine.go`): the settle seam before the next run
   (including the disengage-on-hold exit and the idle return), ordered
   before the next run's compaction gate and before queued/held input
   proceeds. An interrupt must not cancel it; `Close` drops it.
-- `State` gains the pending pair (common §4.4).
+- `State` gains the pending pair
+  ([state surface](../specs/model-selection.md#state-surface)).
 - `inputAccounting` reset method that clears the measured base *and* the
-  learned ratio (common §4.2 step 5; distinct from `discardBase`).
+  learned ratio ([accounting reset](../specs/model-selection.md#accounting-reset);
+  distinct from `discardBase`).
 
-#### 2. Harness: run-scoped provider snapshots (common §4.3)
+#### 2. Harness: run-scoped provider snapshots
+
+See [run-scoped provider snapshots](../specs/model-selection.md#run-scoped-provider-snapshots).
 
 Exact call-site inventory, so none are missed:
 
@@ -179,13 +187,14 @@ its permissiveness, `UserAgent`, resolver):
 - Feedback: reuse the existing flash/error line. Immediate apply →
   "switched to <pair>"; pending → "switch queued; applies at the next
   model boundary"; refusal → the resolver's error, verbatim.
-- No composer or draft interaction of any kind (invariant, common §5).
+- No composer or draft interaction of any kind
+  ([invariants](../specs/model-selection.md#invariants)).
 - The footer needs no change — `footerRow` reads `engine.Session.Model` and
   the provider label live (`tui.go:1282`).
 
 ### Tests (`internal/harness` + `internal/tui`)
 
-Fixture providers only (common §7). At minimum:
+Fixture providers only ([testing](../specs/model-selection.md#testing)). At minimum:
 
 1. Idle admission applies immediately: provider, session pair, saved pair
    (`saveModel`), accounting reset, compaction options all updated; one
@@ -213,7 +222,8 @@ Fixture providers only (common §7). At minimum:
 ### Acceptance
 
 - `make check` and `make race` pass; no new listening sockets in tests.
-- README "Run" and `docs/public-services.md` updated per common §8 (F7
+- README "Run" and the [model selection spec](../specs/model-selection.md)
+  updated per the shipped-documentation touch points above (F7
   mention; switch policy incl. launch-scoped overrides, the auto-compact
   exception, and the resume wording).
 - A manual smoke test on a real endpoint: switch while a tool loop runs,
@@ -242,7 +252,8 @@ A follow-up could isolate `XDG_CONFIG_HOME` in those tests.
 
 ## Slice 2 — the real picker and owner feedback
 
-Read `common.md` first. Prerequisite: slice 1 (`slice-1-engine.md`). This
+Read the [model selection spec](../specs/model-selection.md) first.
+Prerequisite: [slice 1](#slice-1--engine-primitive-and-thin-tui-trigger). This
 slice changes presentation only — engine semantics from slice 1 are frozen.
 
 ### Goal
@@ -259,13 +270,14 @@ row.
 
 - Rows built from `ModelSource.Choices()`, showing display names with the
   exact IDs (IDs stay the lookup names — a label never replaces them,
-  matching `docs/public-services.md`), the current entry marked, plus
+  matching [provider-owned models](../specs/provider-models.md)), the current entry marked, plus
   declared `limits.context_window` / `limits.max_output` and `defaults`
   where the entry declares them, the `supported` status, and the file
   `origin`. Unknown (zero) limits print as unknown, never as zero.
 - Type-to-filter across IDs and labels; ↑/↓ and Enter/Esc as in slice 1.
 - A final row for **direct-route model-ID change** (engine seam exists
-  since slice 1, common D3): free-text entry for a new model ID on the
+  since slice 1, [scope of a switch](../specs/model-selection.md#scope-of-a-switch)):
+  free-text entry for a new model ID on the
   launch-resolved base URL and key env, labelled as such so it is never
   confused with catalog entries. It submits through the same
   `SelectModel` path and inherits the same refusal behavior.
@@ -290,15 +302,17 @@ row.
 
 No inline surface (VETO-1 default): inline lines submit verbatim and there
 are no spare keys; a headless owner's channel is the slice 3 endpoint.
-This slice *documents* that in `README.md`/`docs/public-services.md` so
+This slice *documents* that in `README.md` and the
+[model selection spec](../specs/model-selection.md#f7-model-sheet) so
 the absence is a stated design, not a gap. The owner may still veto the
-default (common §9); a veto reopens a line-command design and its
+default ([ADR-0001](../decisions/0001-switch-models-only-through-owner-channels.md));
+a veto reopens a line-command design and its
 verbatim-invariant tradeoff — do not presume the outcome.
 
 #### 4. Documentation
 
 - `README.md` "Run": F7 described with the picker's capabilities.
-- `docs/public-services.md`: the direct-ID row, the launch-scoped override
+- [Model selection spec](../specs/model-selection.md): the direct-ID row, the launch-scoped override
   wording verified against what slice 1 shipped, and the inline note above.
 
 ### Tests (`internal/tui`)
@@ -323,7 +337,9 @@ verbatim-invariant tradeoff — do not presume the outcome.
 
 ## Slice 3 — the native protocol and receipts
 
-Read `common.md` first, especially §6 (the D5 tie this slice completes).
+Read the [model selection spec](../specs/model-selection.md) first, especially
+[persistence and `model_switch` records](../specs/model-selection.md#persistence-and-model_switch-records)
+(the D5 tie this slice completes).
 Prerequisite: slice 1. Independent of slice 2.
 
 ### Goal
@@ -383,17 +399,17 @@ lost-update protection, not authentication. State this in the docs.
 
 ### Documentation
 
-- `docs/native.md`: the two endpoints, the admission-vs-application
-  distinction, capabilities field, receipt/replay/conflict semantics, and
-  the authority note.
-- `docs/public-services.md`: cross-reference; headless owners switch
+- [Native model selection](../specs/model-selection.md#native-model-selection):
+  the two endpoints, the admission-vs-application distinction, capabilities
+  field, receipt/replay/conflict semantics, and the authority note.
+- [F7 model sheet](../specs/model-selection.md#f7-model-sheet): cross-reference; headless owners switch
   through the endpoint (this is inline `kyl`'s channel per VETO-1).
 - `README.md`: one sentence where `--list-models`/title endpoints are
   described.
 
 ### Tests (`internal/harness`)
 
-Fixtures only (common §7):
+Fixtures only ([testing](../specs/model-selection.md#testing)):
 
 1. Admission while idle: receipt says `applied`; the pair is live and
    saved; `model_switch` records exist.
@@ -416,4 +432,6 @@ Fixtures only (common §7):
   (in-process HTTP against the mux, per the fixture discipline).
 - The title protocol and the switch protocol are structurally parallel:
   same receipt table pattern, same conflict/replay semantics, same strict
-  decoding — a reader of `docs/native.md` should recognize the family.
+  decoding — a reader of
+  [native model selection](../specs/model-selection.md#native-model-selection)
+  should recognize the family.

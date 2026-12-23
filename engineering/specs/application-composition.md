@@ -1,5 +1,13 @@
 # Public application composition
 
+**Date**: 2026-12-08
+
+**Status**: implemented
+
+---
+
+## Overview
+
 `github.com/kybernata/ky/app` runs the same foreground runtime and TUI for Ky and
 branded clients. Ky's executable calls `app.Run(context.Background(), args,
 app.Spec{})`. A branded client supplies `Spec.Assets` and optionally `Spec.Extend`.
@@ -8,7 +16,22 @@ original `app` type names remain aliases, and `app.Run` remains the full-interfa
 entry point. Existing Xy clients need no source changes. The engine, store,
 provider loop, compaction and frontend implementations stay internal. There is
 no dynamic Go plugin loader or second scheduling loop. Configured executable
-observers use a separate passive binding described below.
+observers use a separate passive binding, described in
+[executable extensions](executable-extensions.md).
+
+**Related Documents**:
+
+- [Architecture overview](../architecture/overview.md)
+- [Application registry](application-registry.md)
+- [Compiled observation plugins](observation-plugins.md)
+- [Executable extensions](executable-extensions.md)
+- [Public configuration and assets](asset-resolution.md)
+- [Configuration merge and application precedence](configuration.md)
+- [Provider-owned models and budgets](provider-models.md)
+
+---
+
+## Full and lean frontends
 
 `github.com/kybernata/ky/lean` exposes
 `Run(ctx context.Context, args []string, spec application.Spec, input io.Reader) error`.
@@ -56,7 +79,7 @@ override or add embedded files, pass ordered layers explicitly, including
 `assets.FS` when inheriting Ky files. Resolution remains per file; an overridden
 default YAML file must retain the common settings you want. This does not
 implicitly rename the credential variable inside that file. The name
-`ky-applications` is reserved for the [application registry](#application-registry)
+`ky-applications` is reserved for the [application registry](application-registry.md)
 and `asset.New` refuses it.
 
 `Extend` runs once after effective settings and saved-conversation selection,
@@ -65,7 +88,7 @@ private sections); `Settings` reflects actual flag/environment/file selection,
 including the saved model on resume. Neither contains the provider's credential
 value. The caller owns clients/resources captured by Compose/Tools and closes
 them after `Run` returns; plugins can instead pair execution setup and cleanup
-as described below. Registration errors are returned, not process exits.
+as described in [compiled observation plugins](observation-plugins.md). Registration errors are returned, not process exits.
 
 `Stdout` and `Stderr` are diagnostic/JSON writers, defaulting to process writers.
 They do not redirect the TUI: it still owns the foreground terminal. Canceling
@@ -90,7 +113,7 @@ resolved as one asset file. `Services.Settings` includes the effective provider,
 model and connection without credentials. Named model defaults, or a direct
 connection's current `model_budgets` entry, supply request/compaction defaults;
 explicit size flags, including zero, win. The common
-`max_output` is used when the entry omits it. See [per-model budgets](public-services.md#per-model-budgets).
+`max_output` is used when the entry omits it. See [per-model budgets](provider-models.md#per-model-budgets).
 Reopening starts no inference. `--help`, `--list` and
 `--history` bypass provider/config/prompt/extension initialization, so a broken
 private client setup does not prevent history recovery.
@@ -100,7 +123,7 @@ extensions or a frontend. `--print-models-example` resolves only the shipped
 `examples/models.yaml` through the installed and embedded layers and writes it out, so
 an application can replace that one asset with its own annotated example; it loads no
 definitions and creates no
-store. See [provider-owned models](public-services.md#provider-owned-models)
+store. See [provider-owned models](provider-models.md)
 for the two-file format, precedence and deferred protocol/authentication work.
 
 Default histories are `$XDG_STATE_HOME/<name>` or `~/.local/state/<name>`.
@@ -167,7 +190,7 @@ no new approval/quota layer or parallel execution is introduced.
 
 ## Runnable branded example
 
-[`examples/xy`](../examples/xy/main.go) embeds a complete default YAML, system
+[`examples/xy`](../../examples/xy/main.go) embeds a complete default YAML, system
 template and fictional company data; it inherits the remaining Ky asset files,
 composes reference context, and registers `company_part`. It imports only public
 packages and can be copied into an independent Go module pinned to a tested Ky
@@ -180,3 +203,9 @@ Ky. Users can override `prompts/system.md` and `company/context.md` under their
 Xy config tree without rebuilding; Ky's user tree is not searched. The example catalog
 `examples/models.yaml` is the shipped asset users cannot override, because it is printed
 for copying and never loaded.
+
+## Revision History
+
+| Version | Date | Changes |
+| --- | --- | --- |
+| 1 | 2026-12-08 | Initial version |

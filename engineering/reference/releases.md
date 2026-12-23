@@ -1,6 +1,8 @@
 # Releases
 
-## Releases
+**Date**: 2026-12-03
+
+## Cutting a release
 
 A release is a `vX.Y.Z` tag on GitHub, a GitHub Release with its assets, and then a binary-only nix flake for that release (the [stable track](#stable-track)).
 
@@ -61,6 +63,10 @@ Manual runs:
 GitHub disables scheduled workflows in a repository that has had no activity for 60 days. When that happens, the daily build stops silently: re-enable the workflow in the Actions tab. `workflow_dispatch` runs are not affected.
 
 The names (`ky`, `unstable`, `unstable-`, `kybernata/ky`, `.amp/dist`) are variables at the top of `contrib/publish-unstable`; it shares `contrib/lib/binary-flake.sh` and the flake template with `contrib/promote-stable`. `scripts/publish_unstable_test.go` covers the change gate with local bare repositories and fake tools, and binds no socket.
+
+## Platform support
+
+Release binaries are cgo-disabled builds for linux-amd64 and darwin-arm64, cross-compiled on a Linux runner. The linux-amd64 binaries are static; the darwin-arm64 binaries are not: they link only macOS system libraries and frameworks (libSystem, libresolv, CoreFoundation, Security). Linux linkage is inspected during local verification. Only linux-amd64 has been runtime-tested, locally; the darwin-arm64 binaries are built but never executed, and macOS runtime testing is still pending. Glibc and musl distribution smoke tests are also still pending, so portability across Linux distributions is expected from the static linux build but not yet verified.
 
 ## Repository setup
 

@@ -6,7 +6,7 @@
 # The unstable track is not a release: no v tag, no changelog, and the
 # prerelease is never Latest, so releases/latest and the installer stay on the
 # stable track. It runs from .github/workflows/unstable.yml (a daily schedule,
-# or a manual run on main); see docs/tooling.md.
+# or a manual run on main); see engineering/reference/releases.md.
 #
 # Steps:
 #   1. Resolve HEAD.

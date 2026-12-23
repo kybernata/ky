@@ -2,11 +2,6 @@
 
 ## Scoped inspection — shared handoff
 
-Status: planning artifact. Nothing here is implemented. The decisions in §3 are
-settled with the application owner; §8 holds open sub-decisions whose defaults
-stand unless vetoed, and §9 is the deferred engine decision, expanded so it can
-be made with the tradeoffs in one place.
-
 Lives in this repository because every item touches `internal/harness`,
 `assets/prompts/system.md` or `README.md` here. Xy inherits the composed prompt
 and the built-in tools, so I-3 through I-7 change Xy's behavior without an Xy
@@ -108,7 +103,7 @@ last row, and there is no check enforcing it.
   accordingly, but the drift risk between the asset and the literal is real and
   unpinned.
 - Composition is captured per run and stays fixed across that run's tool
-  continuations (`docs/application.md`). Adding a tool or rewording a
+  continuations (`engineering/specs/application-composition.md`). Adding a tool or rewording a
   description does not retroactively change a resumed conversation's earlier
   runs, and the recorded composition is what history claims was in force.
 - Applications extend the base rather than replace it: Xy's
@@ -179,7 +174,7 @@ not depend on it.
 
 - `README.md`, the tools sentence: add `search`/`grep`, keep the "not a sandbox"
   clause, and state the read/edit binary behavior.
-- `docs/application.md`: tool registration/schema enforcement and the per-run
+- `engineering/specs/application-composition.md`: tool registration/schema enforcement and the per-run
   composition immutability note (§2.4) — new tools land in a conversation whose
   earlier runs never saw them.
 - `assets/prompts/system.md` and/or `defaultInstructions`: one sentence about
@@ -192,9 +187,8 @@ not depend on it.
 
 ## Scoped inspection — amendments to `common.md`
 
-Status: planning artifact, written 2026-11-23 after a review of `common.md`
-against the tree. Nothing here is implemented. `common.md` stays unchanged as
-the original record. Where this file and `common.md` disagree, this file wins.
+Written 2026-11-23 after a review of `common.md` against the tree.
+`common.md` stays unchanged as the original record.
 
 Reading order: `common.md` first, then this file. Each amendment names the
 `common.md` section it changes. Anchors are file + function, as in `common.md`.
@@ -209,7 +203,7 @@ the §9 analysis need no change. The review found:
 - 3 contradictions inside the plan (A-5 to A-7);
 - 6 gaps to close before slice C (A-8 to A-13).
 
-D9 is now settled (§ "D9 settled" below).
+D9 is now settled (see [ADR-0005](../decisions/0005-search-and-grep-use-a-go-walk-with-re2.md)).
 
 ### Errors in the grounding
 
@@ -221,7 +215,7 @@ force". That is true for instructions only. The `prompt` record
 hashes. It does not store tool definitions. So history does not show which
 tools, or which tool descriptions, a run saw.
 
-Replacement for §7, `docs/application.md` bullet: say that composition
+Replacement for §7, `engineering/specs/application-composition.md` bullet: say that composition
 immutability covers instructions and reference documents, not tool schemas. A
 resumed conversation gets the current tool set and current descriptions on its
 next request. This matters for I-3 and I-9, because both change descriptions.
@@ -256,7 +250,7 @@ from starting. Xy registers only `company_context`, so nothing breaks today.
 
 Replacement:
 
-- Add a line to `docs/application.md`, "Private tools participate in the
+- Add a line to `engineering/specs/application-composition.md`, "Private tools participate in the
   existing loop": built-in names can grow, and a new built-in reserves its
   name.
 - I-9's "register its own search variant" means a tool with a different name.
@@ -264,13 +258,9 @@ Replacement:
 
 ## Scoped inspection — implementation record (slices A, B, C)
 
-Status: implemented 2026-11-23, not yet committed. Read with `common.md` and
-`amendments.md`; this file records what was built and every place it departs
-from them. Slice D (I-8, cost visibility) stays deferred (VETO-5).
-
-- Observed on this WSL host: `/usr/lib/wsl/drivers` is a 9p mount, so a walk of
-  `/usr/lib` without `-xdev` is refused. This is correct by the rule. Watch it
-  for VETO-7.
+Implemented 2026-11-23. Read with `common.md` and `amendments.md`; this file
+records what was built and every place it departs from them. Slice D (I-8,
+cost visibility) stays deferred (VETO-5).
 
 ### Cost and test changes worth review
 

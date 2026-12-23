@@ -1,6 +1,6 @@
 # ky
 
-Read README.md and docs/native.md before changing the runtime. The selected exploration direction is in kybernata/planning's docs/exploration-charter.md; the PoC scope and decisions are linked from README.md.
+Read README.md and engineering/specs/native-local-interface.md before changing the runtime. The selected exploration direction is in kybernata/planning's docs/exploration-charter.md; the PoC scope and decisions are linked from README.md.
 
 Run `nix develop --command make check` and `nix develop --command make race`. `make hooks` installs the local hygiene hooks. Keep build output and scratch state under ignored .amp/, never in tracked session fixtures. Real provider use needs the intended endpoint, credentials and test workspace; ordinary tests use in-process provider fixtures (internal/harness/fixture_test.go) and temporary directories, so they bind no listening socket. Provider fixtures inject a RoundTripper rather than a test HTTP server on purpose: under WSL mirrored networking a loopback listener created inside the distro is visible to the Windows host, and many short-lived ones on ephemeral ports match a port-scan signature, so host endpoint security can block test traffic. TestProviderLoopbackWireFidelity is the deliberate exception, keeping one real listener to cover the actual HTTP transport; set KY_SKIP_LOOPBACK=1 to skip it, which leaves a full run binding no loopback socket at all.
 

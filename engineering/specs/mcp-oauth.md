@@ -1,9 +1,28 @@
 # Native MCP OAuth
 
+**Date**: 2026-12-06
+
+**Status**: implemented
+
+---
+
+## Overview
+
 Full Ky, inline Kyl, headless Kyl and branded full/lean compositions use the same
-MCP manager and credential namespace. OAuth is for explicitly configured remote
-MCP servers, not inference providers. It uses Go MCP SDK v1.9.0 `auth`/`oauthex`
-and `golang.org/x/oauth2`, without a wrapper process or a separate agent loop.
+MCP manager and credential namespace. OAuth is for explicitly configured
+[remote MCP servers](mcp-tools.md), not inference providers. It uses Go MCP SDK
+v1.9.0 `auth`/`oauthex` and `golang.org/x/oauth2`, without a wrapper process or
+a separate agent loop.
+
+**Related Documents**:
+
+- [MCP tools](mcp-tools.md)
+- [Integration configuration foundation](configuration.md#integration-configuration-foundation)
+- [Public application composition](application-composition.md)
+- [Public configuration and assets](asset-resolution.md)
+- [Executable extensions](executable-extensions.md)
+
+---
 
 ## Configure and deliberately log in
 
@@ -157,7 +176,8 @@ commands. Retained history and unknown tool outcomes remain; nothing is requeued
 No browser, consent escalation or automatic tool POST retry follows a 401/403,
 including insufficient scope and plain permission denial. Refresh before the
 first send is distinct from retrying a tool. Invocation-local admission and raw
-JSON/SSE schema capture remain in place, including integers above 2^53.
+JSON/SSE schema capture remain in place, including integers above 2^53; the
+[MCP tools](mcp-tools.md) spec describes that remote tool behavior.
 
 ## Credential boundary and lifecycle
 
@@ -228,3 +248,11 @@ additional Ky trial evidence. Consent and account selection belong to the operat
 a pre-existing bearer API key is not native OAuth proof. Do not log authorization
 links, codes, state, tokens or session IDs, revoke unrelated grants, or present
 fixture revocation as Linear-side evidence.
+
+---
+
+## Revision History
+
+| Version | Date | Changes |
+| --- | --- | --- |
+| 1 | 2026-12-06 | Initial version |

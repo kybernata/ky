@@ -1,9 +1,27 @@
 # Application registry
 
+**Date**: 2026-12-08
+
+**Status**: implemented
+
+---
+
+## Overview
+
 Each Ky-based application records one lasting entry for its namespace, so a
 tool can find variants that are not running (for example, to write a
 `config.d` fragment). The registry is a documented JSON contract. Consumers
 read the files directly and do not import the Ky module.
+
+**Related Documents**:
+
+- [Public application composition](application-composition.md)
+- [Public configuration and assets](asset-resolution.md)
+- [Configuration merge and application precedence](configuration.md)
+
+---
+
+## Registry location
 
 Find the registry folder from the environment:
 `$XDG_STATE_HOME/ky-applications/`, or `~/.local/state/ky-applications/` when
@@ -13,6 +31,8 @@ name. Each namespace has one entry, `<name>.json`. Read only `*.json` files;
 the lock (`<name>.lock`) and the temporary files (`.<name>.json.tmp-*`) never
 end in `.json`, so every `*.json` file is a complete entry. The folder has mode
 0700 and entries have mode 0600.
+
+## Data Schema
 
 ```json
 {
@@ -55,6 +75,8 @@ end in `.json`, so every `*.json` file is a complete entry. The folder has mode
   absolute, not the resolved symlink target. `frontend` is `full` (`app.Run`)
   or `lean` (`lean.Run`).
 
+## Writing the entry
+
 An application writes its entry on a normal run, after asset resolution and
 configuration loading succeed. `--help`, `--list`, `--history`,
 `--list-models`, `--print-models-example`, `--explain-config`,
@@ -65,6 +87,8 @@ a rename. It rewrites the file only when the content changes, so the entry has
 no "last seen" time. The other fields come from the most recent writer. A
 writer leaves an entry with a higher `schema` unchanged. A registry failure
 never stops the application: it prints one diagnostic and continues.
+
+## Trust
 
 Every field is self-reported. Treat an entry as a suggestion, not as an
 identity proof or an access grant. An entry can outlive its application; check
@@ -82,3 +106,9 @@ directory, provider or MCP connection. It resolves paths from the asset options
 only and does not load configuration, so a broken `config.yaml` changes neither
 its output nor its exit status. `--json` is required; it is the only output
 format.
+
+## Revision History
+
+| Version | Date | Changes |
+| --- | --- | --- |
+| 1 | 2026-12-08 | Initial version |

@@ -2,7 +2,7 @@
 # Warm the pinned toolchain; no credentials, inference, or services.
 set -euo pipefail
 root="$(dirname "$(dirname "$(realpath "$0")")")"
-command -v nix >/dev/null || { echo 'Nix with flakes is required; see docs/tooling.md.' >&2; exit 1; }
+command -v nix >/dev/null || { echo 'Nix with flakes is required; see engineering/reference/development.md.' >&2; exit 1; }
 nix print-dev-env "$root" >/dev/null
 marker="# ky development environment: $root"
 if ! grep -Fqx "$marker" "$HOME/.bash_profile" 2>/dev/null; then

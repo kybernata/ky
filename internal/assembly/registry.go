@@ -19,7 +19,7 @@ import (
 )
 
 // The application registry is a documented JSON contract
-// (docs/application.md, "Application registry"): consumers read the files and
+// (engineering/specs/application-registry.md): consumers read the files and
 // never import these types, so field names and meanings change only with
 // registrySchema.
 const (

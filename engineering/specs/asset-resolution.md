@@ -1,14 +1,31 @@
 # Public configuration and assets
 
+**Date**: 2026-12-06
+
+**Status**: implemented
+
+---
+
+## Overview
+
 Independent Go applications can import `github.com/kybernata/ky/asset`, `/assets`
 and `/config` without importing the runtime, TUI or any `internal` package. These
 are initial public APIs in Ky's existing module; pin a tested Ky revision.
 
 These services can be used without launching an agent or calling a model.
-The public [`app` boundary](application.md) now assembles the existing runtime/TUI,
+The public [`app` boundary](application-composition.md) assembles the existing runtime/TUI,
 applies this configuration in Ky's executable, and integrates per-run prompt
 composition, provenance, private tools and change notices. It is a foreground
 application entry point, not a public engine/store or headless control SDK.
+
+**Related Documents**:
+
+- [Configuration merge and application precedence](configuration.md)
+- [Provider-owned models and budgets](provider-models.md)
+- [Public application composition](application-composition.md)
+- [Application registry](application-registry.md)
+
+---
 
 ## Assemble Xy defaults
 
@@ -59,7 +76,9 @@ company:
 The application can decode common settings with `cfg.Settings()` and its private
 sections with `cfg.Decode(&applicationSettings)`. Unknown sections are retained;
 Common scalar settings require strings, except `max_output`, a nonnegative integer;
-`model_budgets` is a mapping described below.
+`model_budgets` is a mapping described in
+[per-model budgets](provider-models.md#per-model-budgets). The merge of these
+files is described in [configuration merge](configuration.md).
 Configuration names a credential variable; the service never reads its value.
 An Xy application inheriting Ky's default file also inherits `KY_API_KEY`; provide
 an Xy default file to select another variable.
@@ -107,5 +126,11 @@ The application integration resolves/renders current prompt assets at the
 start of each work run, keeping the text fixed through tool continuations and
 refreshing on the next run, including after resume. Reopening history performs no
 inference. Old prompt captures remain evidence rather than extra system messages.
-The [`app` contract](application.md) carries rendered text and source/path metadata
+The [`app` contract](application-composition.md) carries rendered text and source/path metadata
 into append-only prompt captures; the asset resolver itself still only reads bytes.
+
+## Revision History
+
+| Version | Date | Changes |
+| --- | --- | --- |
+| 1 | 2026-12-06 | Initial version |

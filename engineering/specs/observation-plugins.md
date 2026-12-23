@@ -1,9 +1,29 @@
 # Compiled observation plugins
 
+**Date**: 2026-12-08
+
+**Status**: implemented
+
+---
+
+## Overview
+
 `Plugins` registers trusted Go packages, not dynamic Go shared objects or
 filesystem-discovered code. Each registration has a unique nonempty name and
 Start function. Both frontends bundle `extensions/herdr`; names must also be
 unique across bundled and application plugins. Compose and Tools are unchanged.
+
+**Related Documents**:
+
+- [Public application composition](application-composition.md)
+- [Executable extensions](executable-extensions.md)
+- [Current integration status](integration-status.md)
+- [Herdr presence](herdr-presence.md)
+- [Architecture overview](../architecture/overview.md)
+
+---
+
+## Data Schema
 
 ```go
 type Plugin struct {
@@ -21,6 +41,8 @@ type Feed interface {
 }
 ```
 
+## Start
+
 Start runs once after native startup has been attempted and before the frontend
 runs. Native listening can be unavailable in frontends where it is optional;
 Start is not proof that a socket exists. `Execution` supplies the application
@@ -36,6 +58,8 @@ timer. A Close-only observer can own resources without sampling. Setup errors
 are diagnosed and leave that integration unavailable; Start must clean up any
 partial acquisition before returning an error. Registration-shape errors instead
 fail startup before invoking any plugin.
+
+## Sampled feed
 
 Run receives a metadata-only sampled feed. The first Next returns a synchronized
 current Snapshot even when consumption starts late. Later snapshots include
@@ -53,6 +77,8 @@ Gap. This is not a durable event log or a run/tool/message outcome feed. Use
 native receipts/history for admission, inclusion and outcomes, retaining original
 operation keys and uncertainty rather than inferring success from idle state.
 
+## Error Handling and shutdown
+
 Run errors detach that observer with a diagnostic, without stopping Ky or
 automatically restarting/replaying the callback. Returning from Run does not
 call Close or prove owner shutdown. On orderly application return the host
@@ -63,14 +89,18 @@ best-effort resource cleanup, not a final engine-settlement event. Crashes canno
 run it. Start, Run and Close must cooperate with cancellation: in-process Go
 code cannot be forcibly stopped or isolated from memory, secrets or panics.
 
+## Integration Points
+
 This compiled surface supplies no mutation/control authority, prompt/tool
 payloads, interception hooks or installation manager. The separately negotiated
 [executable binding](executable-extensions.md) adapts these detached facts and
 lifetime rules without exposing the engine/store graph or changing this API.
 Compiled applications pin a compatible Ky Go
-module revision and rebuild. See [`extensions/herdr`](../extensions/herdr/herdr.go)
+module revision and rebuild. See [`extensions/herdr`](../../extensions/herdr/herdr.go)
 for a complete consumer using only this public boundary, and
-[Herdr presence](../README.md#herdr-agent-presence) for automatic activation.
+[Herdr presence](herdr-presence.md) for automatic activation.
+
+### Integration status reports
 
 Plugins may call optional `Execution.ReportStatus(IntegrationStatus)` from
 Start, Run or Close. The host binds the item name to the registration, copies
@@ -79,4 +109,10 @@ is safe to call concurrently and supplies no submission/tool authority. It can
 be nil in another host. Merely reporting status does not start a feed/timer;
 an unattached plugin can continue returning an empty Observer without reporting.
 Do not include secrets. Local reason text may contain paths; translators must
-not forward it by default. See [native status](native.md#current-integration-status).
+not forward it by default. See [native status](integration-status.md).
+
+## Revision History
+
+| Version | Date | Changes |
+| --- | --- | --- |
+| 1 | 2026-12-08 | Initial version |

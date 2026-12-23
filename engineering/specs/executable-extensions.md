@@ -1,12 +1,36 @@
 # Executable extensions
 
+**Date**: 2026-12-06
+
+**Status**: implemented
+
+---
+
+## Overview
+
 An operator-configured executable can passively observe the same metadata feed
-as a [compiled plugin](application.md#compiled-observation-plugins), without
+as a [compiled plugin](observation-plugins.md), without
 exposing model tools or rebuilding Ky. Both `ky` and `kyl`, including branded
 applications using their shared assembly, load these registrations on ordinary
 startup/reopen. No project executable discovery, package manager, live reload,
 automatic restart or durable observation replay is added. Help, configuration
 inspection and offline history commands never start them.
+
+The same registration can also request the blocking
+[submitted-input transformation](#submitted-input-transformation) interceptor.
+
+**Related Documents**:
+
+- [Compiled observation plugins](observation-plugins.md)
+- [Integration configuration foundation](configuration.md#integration-configuration-foundation)
+- [Public application composition](application-composition.md)
+- [Current integration status](integration-status.md)
+- [ky local interface and standalone messaging](native-local-interface.md)
+- [Adopted v2 message contract](native-messages-v2.md)
+- [Agent skills](agent-skills.md)
+- [MCP tools](mcp-tools.md)
+
+---
 
 ## Configuration and trust
 
@@ -35,9 +59,12 @@ quota. It must not be used to infer task success from idle state.
 Existing named-entry composition, provenance and default-enabled semantics
 apply. `enabled: false` retains a definition without starting its process.
 Grouped `connection` records use the same direct `command`, literal `args`, and
-`env: {NAME: {value: ... | from_env: ...}}` semantics as MCP. Relative commands
-containing a separator resolve against the defining config file; bare commands
-use PATH. The working directory is the saved conversation workspace.
+`env: {NAME: {value: ... | from_env: ...}}` semantics as MCP. Bare commands
+use PATH. A relative command containing a separator is passed unchanged to the
+operating system, so it resolves against the conversation workspace. TODO:
+`config.Connection` documents resolution against the defining config file, but
+`internal/extension/extension.go` does not implement it; decide which is intended
+(see [Configuration](configuration.md#paths)). The working directory is the saved conversation workspace.
 Environment overrides are applied to the inherited environment: this is **not
 a sandbox or secret isolation boundary**. Configure only trusted executables.
 They run with the account's existing permissions and can independently perform
@@ -165,7 +192,8 @@ Pending transformations then fail without including their input. No child-to-hos
 command is dispatched. Ky does not reconnect, replay or restart.
 Other observers, MCP tools, ordinary work and reading remain available.
 
-The existing integration-status surfaces report `extension:<configured-id>`.
+The existing [integration-status](integration-status.md) surfaces report
+`extension:<configured-id>`.
 `attached: true` means negotiation completed, not delivery/processing of any
 sample. Reason codes are `connecting`, `observation_unavailable` or `detached`;
 these current execution-local facts are not persisted in history. They use the
@@ -282,3 +310,11 @@ semantics remain in effect. A capture/storage failure can leave an inspectable
 pending receipt and uncertain attempt; it is removed from the runnable queue and
 is never automatically invoked again. Orderly close/reopen ends old pending
 input under the existing execution-bound receipt policy, not by replaying it.
+
+---
+
+## Revision History
+
+| Version | Date | Changes |
+| --- | --- | --- |
+| 1 | 2026-12-06 | Initial version |

@@ -1,7 +1,7 @@
 name: Unstable
 
 # Builds main and publishes it as a prerelease plus the `unstable` branch
-# (contrib/publish-unstable; docs/tooling.md "Unstable track").
+# (contrib/publish-unstable; engineering/reference/releases.md "Unstable track").
 on:
   schedule:
     - cron: "17 5 * * *"
