@@ -29,7 +29,7 @@ type Options struct {
 
 // ReservedName is the one valid path component that cannot be a namespace:
 // it names the shared application registry folder beside the namespaces'
-// default history stores (docs/application.md, "Application registry").
+// default history stores (engineering/specs/application-registry.md).
 const ReservedName = "ky-applications"
 
 // Asset includes the selected bytes and their origin. Path is a disk path for

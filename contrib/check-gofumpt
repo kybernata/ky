@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # contrib/check-gofumpt — pre-commit hook entry. Fails if any staged .go file
 # is not gofumpt-formatted; `gofumpt -l` alone only lists files, it doesn't
-# fail on its own. Adapted from Toolsmith; attribution: docs/tooling.md.
+# fail on its own. Adapted from Toolsmith; attribution: engineering/reference/development.md.
 set -euo pipefail
 
 unformatted="$(gofumpt -l "$@")"

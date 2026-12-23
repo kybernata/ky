@@ -1,4 +1,4 @@
-# Adapted from Kybernata/Toolsmith; attribution: docs/tooling.md.
+# Adapted from Kybernata/Toolsmith; attribution: engineering/reference/development.md.
 default_stages: [pre-commit]
 
 repos:

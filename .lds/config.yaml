@@ -1,0 +1,16 @@
+version: 1
+tracks:
+  engineering: engineering
+  user: docs
+layers:
+  decisions:      {template: adr-madr-minimal}
+  product:        {template: prd-lean}
+  architecture:   {template: architecture-c4-lite}
+  specs:          {template: spec-feature}
+  reference:      {template: reference-cli}
+  behaviors:      skip
+  implementation: {template: implementation-tech-stack}
+thresholds:
+  code_block_lines: 50
+  table_rows: 20
+  list_items: 10

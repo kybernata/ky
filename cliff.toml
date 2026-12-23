@@ -1,4 +1,4 @@
-# Adapted from Toolsmith; attribution: docs/tooling.md.
+# Adapted from Toolsmith; attribution: engineering/reference/development.md.
 # Conventional commits going forward; preserve earlier entries under Other.
 # Use the vX.Y.Z release namespace (anchored, so bin-v* tags never match) for
 # build-version selection too.

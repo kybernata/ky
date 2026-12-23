@@ -15,7 +15,7 @@ import (
 // asset-resolved catalog, by the same rules launch resolution applies, minus
 // this invocation's command line. A switch re-derives request sizes from the
 // file and the selected definition because CLI overrides are launch-scoped
-// (docs/plans/model-switch/common.md, decision D4); the engine carries the
+// (engineering/decisions/0003-re-derive-budgets-on-switch-keep-cli-overrides-launch-scoped.md); the engine carries the
 // owner's compaction-disabled preference separately, and nothing here offers a
 // fallback.
 //
