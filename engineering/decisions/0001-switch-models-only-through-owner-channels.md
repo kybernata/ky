@@ -4,7 +4,7 @@
 
 **Date**: 2026-11-30
 
-**Decision-Makers**: TODO: name the application owner who settled this decision
+**Decision-Makers**: Beau Simensen
 
 ## Context
 
