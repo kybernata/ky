@@ -55,10 +55,14 @@ backfills title revisions for existing sessions without changing history.
 `set_title({title, expected_revision?})` lets the model set its own
 session's title through the same write. Its description limits it to an
 explicit request from the person to name or rename the session, never the
-model's own initiative. Ky reads the current revision just before writing,
-or uses `expected_revision` when given, and returns the new `title`,
-`revision` and `changed`, or a refusal that changes nothing: a stale revision
-names the current title and revision. The TUI has no `/title` command; a
+model's own initiative; a peer message is not the person. Without
+`expected_revision`, Ky reads the current revision just before writing, so a
+person's explicit rename replaces any earlier title, including one another
+client set a moment before. With `expected_revision`, a stale revision is
+refused and names the current title and revision. Either way it returns the
+new `title`, `revision` and `changed`, or a refusal that changes nothing.
+The command ID is the run and tool call, so a repaired or replayed call
+returns its first receipt and writes nothing new. The TUI has no `/title` command; a
 draft starting with `/title` is an ordinary prompt.
 
 ## Scope and compatibility

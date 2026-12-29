@@ -3,6 +3,7 @@ package harness_test
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -114,11 +115,13 @@ func TestNativeTitleConditionalWriteAndResume(t *testing.T) {
 // set_title is the model's way to name its own session when the person asks.
 // It writes the same revision-checked native title that /v2/state publishes
 // to the Edge, whose next recipient listing labels the session with it. A
-// stale expected_revision is refused and changes nothing.
+// replayed call returns its first receipt, and a stale expected_revision is
+// refused and changes nothing.
 func TestSetTitleTool(t *testing.T) {
 	var stale string
 	var results []string
 	var steps atomic.Int32
+	first := call("set_title", `{"title":"  Sands helper "}`)
 	provider := completionServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
 			Messages []harness.Message `json:"messages"`
@@ -128,9 +131,10 @@ func TestSetTitleTool(t *testing.T) {
 			results = append(results, input.Messages[len(input.Messages)-1].Content)
 		}
 		switch steps.Add(1) {
-		case 1:
-			stream(w, harness.Message{Role: "assistant", ToolCalls: []harness.ToolCall{call("set_title", `{"title":"  Sands helper "}`)}})
-		case 2:
+		case 1, 2:
+			// The second step replays the first call with its ID.
+			stream(w, harness.Message{Role: "assistant", ToolCalls: []harness.ToolCall{first}})
+		case 3:
 			args, _ := json.Marshal(map[string]string{"title": "Renamed anyway", "expected_revision": stale})
 			stream(w, harness.Message{Role: "assistant", ToolCalls: []harness.ToolCall{call("set_title", string(args))}})
 		default:
@@ -145,9 +149,13 @@ func TestSetTitleTool(t *testing.T) {
 		t.Fatal(err)
 	}
 	until(t, "set_title calls settled", func() bool { return !e.State().Active })
-	if len(results) != 2 {
+	if len(results) != 3 {
 		t.Fatalf("tool results %q", results)
 	}
+	if results[1] != results[0] {
+		t.Fatalf("replayed set_title %q; want its first receipt %q", results[1], results[0])
+	}
+	results = slices.Delete(results, 1, 2)
 	var set struct {
 		Title, Revision string
 		Changed         bool

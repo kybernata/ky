@@ -464,7 +464,7 @@ func (e *Engine) runTool(ctx context.Context, run string, call ToolCall, output 
 		return string(mustJSON(identity)), nil
 	}
 	if name == "set_title" {
-		return e.setTitleTool(call)
+		return e.setTitleTool(run, call)
 	}
 	if name != "list_recipients" && name != "describe_recipient" && name != "send_message" && name != "inspect_message" && name != "reply" {
 		return RunTool(ctx, e.Session.Directory, call, output)
