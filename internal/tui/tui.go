@@ -100,6 +100,10 @@ type model struct {
 	notice     string
 	noticeTick int
 
+	// sendStatus is the newest message send's status line, rebuilt from
+	// history whenever its records change (harness.PortSendStatus).
+	sendStatus string
+
 	// Activity smoothing: a phase label becomes the displayed one only after
 	// it has held for phaseHold, so a tool that finishes in a blink never
 	// strobes the status row. phaseRun pins the candidate set to one run: a
@@ -1129,6 +1133,7 @@ func (m *model) refresh() {
 		m.error = err.Error()
 	} else if k := docKey(records); k != m.docKey {
 		m.doc = buildDocument(records)
+		m.sendStatus = oneLine(harness.PortSendStatus(records))
 		m.docKey = k
 		m.contentDirty = true
 	}
@@ -1469,6 +1474,9 @@ func (m model) statusRow(width int) string {
 	}
 	if m.state.HoldReason != "" {
 		parts = append(parts, "input held")
+	}
+	if m.sendStatus != "" {
+		parts = append(parts, m.sendStatus)
 	}
 	left := strings.Join(parts, " · ")
 	return composeRow(left, m.statusRight(width), width)

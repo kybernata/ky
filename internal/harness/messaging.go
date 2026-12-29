@@ -447,14 +447,21 @@ func (e *Engine) runTool(ctx context.Context, run string, call ToolCall, output 
 		// conversation under the engine lock, so it is read from a snapshot
 		// rather than the engine field, and never as a half-applied value.
 		title := e.State().Session.Title.Value
-		return string(mustJSON(map[string]any{
+		identity := map[string]any{
 			"target": e.Target, "backend": backend, "run_id": run,
 			"tool_call_id": call.ID, "provider": e.Session.Provider, "model": e.Session.Model,
 			"title": title, "ephemeral": e.Store.Ephemeral, "executable": e.Executable, "resume_command": e.ResumeCommand(),
 			// Which socket and which build answer, so a dev build and the
 			// installed one are told apart without reading /proc.
 			"messaging_port": e.MessagingPort, "build": buildInfo(),
-		})), nil
+		}
+		if e.MessagingPort != "" {
+			// A session outside its Edge's scopes, or one that has not had a
+			// prompt yet, is missing from peers' listings without a warning.
+			identity["directory"] = e.Session.Directory
+			identity["messaging_listing"] = messagingListingNote
+		}
+		return string(mustJSON(identity)), nil
 	}
 	if name != "list_recipients" && name != "describe_recipient" && name != "send_message" && name != "inspect_message" && name != "reply" {
 		return RunTool(ctx, e.Session.Directory, call, output)

@@ -1148,6 +1148,56 @@ func TestMidRunMarkerHiddenFromTranscript(t *testing.T) {
 	}
 }
 
+// The status row follows the newest message send through its retained
+// inspect evidence: unknown, admitted, delivered, and a reply linked
+// through in_reply_to.local_request. An older request's later inspection
+// does not take the line over.
+func TestStatusRowFollowsNewestSend(t *testing.T) {
+	store, _, m, update := newFixtureModel(t)
+	sid := m.engine.Session.ID
+	status := func() string {
+		t.Helper()
+		update(tick{})
+		return ansi.Strip(m.statusRow(200))
+	}
+	if got := status(); strings.Contains(got, "message") {
+		t.Fatalf("status before any send: %q", got)
+	}
+	older := harness.PortRequestRef{Scope: "s", ID: "older"}
+	request := harness.PortRequestRef{Scope: "s", ID: "ping"}
+	send := func(ref harness.PortRequestRef, phase, view string) {
+		appendFixture(t, store, sid, "run-1", "port_send", harness.PortSend{Request: ref, Kind: "send_message", Name: "edge_local/ky/kybernata/Sands helper", Phase: phase, View: json.RawMessage(view)})
+	}
+	send(older, "observed", `{"admission":{"state":"accepted"}}`)
+	send(request, "dispatch_entered", "")
+	if got := status(); !strings.Contains(got, "message to Sands helper: sending") {
+		t.Fatalf("in-flight status: %q", got)
+	}
+	steps := []struct{ view, want string }{
+		{`{"admission":{"state":"unknown"}}`, "admission unknown, don't resend"},
+		{`{"admission":{"state":"accepted"},"delivery":{"state":"pending"}}`, "admitted · delivered (pending)"},
+		{`{"admission":{"state":"accepted"},"delivery":{"state":"included"}}`, "admitted · delivered (included)"},
+	}
+	for _, step := range steps {
+		send(request, "observed", step.view)
+		// A later inspection of the older request is not the newest send.
+		send(older, "observed", `{"admission":{"state":"refused"}}`)
+		if got := status(); !strings.HasSuffix(strings.TrimSpace(got), "Sands helper: "+step.want) {
+			t.Fatalf("status after %s: %q; want it to end %q", step.view, got, step.want)
+		}
+	}
+	appendFixture(t, store, sid, "run-2", "incoming_message", harness.Command{
+		Caller: "peer", ID: "r1", Target: m.engine.Target, Kind: "message", Text: "pong",
+		Integration: &harness.IntegrationContext{InReplyTo: &struct {
+			MessageHandle string                  `json:"message_handle"`
+			LocalRequest  *harness.PortRequestRef `json:"local_request,omitempty"`
+		}{MessageHandle: "sent-1", LocalRequest: &request}},
+	})
+	if got := status(); !strings.HasSuffix(strings.TrimSpace(got), "admitted · delivered (included) · reply received") {
+		t.Fatalf("status after the reply: %q", got)
+	}
+}
+
 // Whitespace-only leading lines are suppressed in live, retained and
 // completed assistant display without touching stored content; the first
 // meaningful line keeps its indentation and later blanks are preserved.
