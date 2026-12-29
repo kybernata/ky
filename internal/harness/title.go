@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -113,4 +114,34 @@ func (e *Engine) SetTitle(c TitleCommand) (TitleReceipt, error) {
 	}
 	e.Session.Title = r.Title
 	return r, nil
+}
+
+// setTitleTool is the model's set_title: one revision-checked write of this
+// session's own title, the same one POST /v2/title makes. It reads the
+// current revision just before writing unless the model names one.
+func (e *Engine) setTitleTool(call ToolCall) (string, error) {
+	var args struct {
+		Title            string  `json:"title"`
+		ExpectedRevision *string `json:"expected_revision"`
+	}
+	decoder := json.NewDecoder(strings.NewReader(call.Function.Arguments))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&args); err != nil {
+		return "", err
+	}
+	revision := e.State().Session.Title.Revision
+	if args.ExpectedRevision != nil {
+		revision = *args.ExpectedRevision
+	}
+	receipt, err := e.SetTitle(TitleCommand{Caller: "ky-set-title", ID: ID(), Target: e.Target, Title: args.Title, ExpectedRevision: revision})
+	switch {
+	case errors.Is(err, ErrTitleRevision):
+		now := e.State().Session.Title
+		return "", fmt.Errorf("title not changed: the title changed since revision %q and is now %q at revision %q; ask the person before renaming again", revision, now.Value, now.Revision)
+	case errors.Is(err, ErrInvalid):
+		return "", errors.New("title not changed: a title must be non-empty text on one line, without control characters")
+	case err != nil:
+		return "", fmt.Errorf("title not changed: %w", err)
+	}
+	return string(mustJSON(map[string]any{"title": receipt.Title.Value, "revision": receipt.Title.Revision, "changed": receipt.Changed})), nil
 }

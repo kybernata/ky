@@ -1113,24 +1113,20 @@ func TestComposerQueueChord(t *testing.T) {
 	}
 }
 
-// "/title <text>" renames the session without prompting the model.
-func TestComposerTitleCommand(t *testing.T) {
+// The TUI has no /title command: the agent's set_title tool names the
+// session when the person asks. A draft starting with /title is a prompt,
+// sent as written, and the title stays unset.
+func TestComposerTitleDraftIsAPrompt(t *testing.T) {
 	_, engine, m, update := newFixtureModel(t)
 	m.caller = "tui-test"
-	m.draft.SetValue("/title  Sands helper ")
+	m.draft.SetValue("/title x")
 	update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	snapshot, err := engine.Messages()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := engine.State().Session.Title.Value; got != "Sands helper" || m.draft.Value() != "" || len(snapshot.Incoming) != 0 {
-		t.Fatalf("title %q, draft %q, prompts %d; want the title set and nothing sent", got, m.draft.Value(), len(snapshot.Incoming))
-	}
-	// A draft that only mentions /title, or a queued one, is a prompt.
-	m.draft.SetValue("/titles are hard")
-	update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if snapshot, err = engine.Messages(); err != nil || len(snapshot.Incoming) != 1 || engine.State().Session.Title.Value != "Sands helper" {
-		t.Fatalf("non-command draft: %+v, %v", snapshot.Incoming, err)
+	if len(snapshot.Incoming) != 1 || snapshot.Incoming[0].Command.Text != "/title x" || engine.State().Session.Title.Value != "" || m.draft.Value() != "" {
+		t.Fatalf("prompts %+v, title %q, draft %q; want /title x sent as a prompt and no title", snapshot.Incoming, engine.State().Session.Title.Value, m.draft.Value())
 	}
 }
 

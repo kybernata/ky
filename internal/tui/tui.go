@@ -721,22 +721,6 @@ func (m model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.refresh()
 		return m, nil
 	}
-	// "/title <text>" names this conversation locally instead of prompting
-	// the model; the name is what other sessions see when they list
-	// recipients. It is a revision-checked native title write.
-	if title, ok := strings.CutPrefix(strings.TrimSpace(m.draft.Value()), "/title "); s == "enter" && ok {
-		state := m.engine.State()
-		_, err := m.engine.SetTitle(harness.TitleCommand{Caller: m.caller, ID: harness.ID(), Target: m.engine.Target, Title: title, ExpectedRevision: state.Session.Title.Revision})
-		if err != nil {
-			m.error = "title not set: " + err.Error()
-		} else {
-			m.draft.Reset()
-			m.error = ""
-			m.flash("title set")
-		}
-		m.refresh()
-		return m, nil
-	}
 	if (s == "enter" || s == "ctrl+x") && strings.TrimSpace(m.draft.Value()) != "" {
 		when := ""
 		if s == "ctrl+x" {

@@ -1,8 +1,11 @@
 package harness_test
 
 import (
+	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kybernata/ky/internal/harness"
@@ -105,5 +108,58 @@ func TestNativeTitleConditionalWriteAndResume(t *testing.T) {
 	command.ID, command.ExpectedRevision = "old-owner-new-key", recovered.Title.Revision
 	if _, err := resumed.SetTitle(command); err != harness.ErrTarget {
 		t.Fatalf("old execution admitted a fresh write: %v", err)
+	}
+}
+
+// set_title is the model's way to name its own session when the person asks.
+// It writes the same revision-checked native title that /v2/state publishes
+// to the Edge, whose next recipient listing labels the session with it. A
+// stale expected_revision is refused and changes nothing.
+func TestSetTitleTool(t *testing.T) {
+	var stale string
+	var results []string
+	var steps atomic.Int32
+	provider := completionServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var input struct {
+			Messages []harness.Message `json:"messages"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&input)
+		if steps.Load() > 0 {
+			results = append(results, input.Messages[len(input.Messages)-1].Content)
+		}
+		switch steps.Add(1) {
+		case 1:
+			stream(w, harness.Message{Role: "assistant", ToolCalls: []harness.ToolCall{call("set_title", `{"title":"  Sands helper "}`)}})
+		case 2:
+			args, _ := json.Marshal(map[string]string{"title": "Renamed anyway", "expected_revision": stale})
+			stream(w, harness.Message{Role: "assistant", ToolCalls: []harness.ToolCall{call("set_title", string(args))}})
+		default:
+			stream(w, harness.Message{Role: "assistant", Content: "named"})
+		}
+	}))
+	defer provider.Close()
+	_, e := open(t, t.TempDir(), harness.Provider{BaseURL: provider.URL, Model: "synthetic", Client: provider.Client})
+	_, client := native(t, e, runtimeDirectory(t))
+	stale = e.State().Session.Title.Revision
+	if _, err := e.Execute(harness.Command{Caller: "test", ID: "ask", Target: e.Target, Kind: "message", Text: "please name this session Sands helper"}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "set_title calls settled", func() bool { return !e.State().Active })
+	if len(results) != 2 {
+		t.Fatalf("tool results %q", results)
+	}
+	var set struct {
+		Title, Revision string
+		Changed         bool
+	}
+	if err := json.Unmarshal([]byte(results[0]), &set); err != nil || set.Title != "Sands helper" || set.Revision == "" || set.Revision == stale || !set.Changed {
+		t.Fatalf("set_title result %q: %v", results[0], err)
+	}
+	if !strings.Contains(results[1], "title not changed") || !strings.Contains(results[1], stale) || !strings.Contains(results[1], set.Revision) {
+		t.Fatalf("stale set_title result %q; want a refusal naming both revisions", results[1])
+	}
+	var state harness.MessageState
+	if code := messageRequest(t, client, "GET", "/v2/state", nil, &state); code != 200 || state.Session.Title.Value != "Sands helper" || state.Session.Title.Revision != set.Revision {
+		t.Fatalf("published title after set_title: %d %+v", code, state.Session.Title)
 	}
 }
