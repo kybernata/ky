@@ -612,6 +612,7 @@ func TestModelIdentitySelfDiscoveryAndResume(t *testing.T) {
 			Ephemeral     bool           `json:"ephemeral"`
 			Executable    string         `json:"executable"`
 			ResumeCommand string         `json:"resume_command"`
+			MessagingPort string         `json:"messaging_port"`
 		}
 		var recipients []recipient
 		for _, record := range history {
@@ -636,6 +637,9 @@ func TestModelIdentitySelfDiscoveryAndResume(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+		}
+		if identity.MessagingPort != e.MessagingPort {
+			t.Fatalf("whoami messaging port %q; want %q", identity.MessagingPort, e.MessagingPort)
 		}
 		if identity.Target != e.Target || identity.Backend != backend {
 			t.Fatalf("wrong local identity: %+v", identity)
@@ -813,7 +817,9 @@ func TestOpaquePortReplyAndOriginalRequestRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 			until(t, "opaque exchange settled", func() bool { return !e.State().Active })
-			if sends.Load() != 1 || inspects.Load() != 1 {
+			// Ky inspects the original request once after the lost result, and
+			// the model's inspect_message reads it again; neither sends.
+			if sends.Load() != 1 || inspects.Load() != 2 {
 				t.Fatalf("send=%d inspect=%d", sends.Load(), inspects.Load())
 			}
 			snapshot, err := e.Messages()
@@ -822,6 +828,110 @@ func TestOpaquePortReplyAndOriginalRequestRecovery(t *testing.T) {
 			}
 			if len(snapshot.PortOutgoing) != 1 || snapshot.PortOutgoing[0].Request != ref.Load().(harness.PortRequestRef) || len(snapshot.Outgoing) != 0 {
 				t.Fatalf("wrong retained request: %+v", snapshot)
+			}
+		})
+	}
+}
+
+// A name resolves to the pinned handle the Edge returns, and the send names
+// that handle. After a lost result an identical send is inspected, never
+// sent again, until the first is known to be refused.
+func TestPortSendByNameDoesNotDuplicateUncertainSends(t *testing.T) {
+	for _, mode := range []string{"lost", "refused"} {
+		t.Run(mode, func(t *testing.T) {
+			const name, pinned = "edge_local/ky/kybernata/Sands helper", "recipient-pinned"
+			dir := runtimeDirectory(t)
+			l, err := net.Listen("unix", dir+"/port.sock")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var sends atomic.Int32
+			var recorded atomic.Bool
+			port := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body map[string]json.RawMessage
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				switch r.URL.Path {
+				case "/bind":
+					_ = json.NewEncoder(w).Encode(map[string]string{"binding": "b", "scope": "s"})
+				case "/describe":
+					var handle string
+					_ = json.Unmarshal(body["handle"], &handle)
+					if handle != name && handle != pinned {
+						w.WriteHeader(409)
+						_ = json.NewEncoder(w).Encode(map[string]string{"error": "2 recipients match"})
+						return
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{"handle": pinned, "name": name, "offers": []any{map[string]any{"handle": "offer-1", "timings": []string{"next_model_boundary"}}}})
+				case "/send_message":
+					sends.Add(1)
+					var input map[string]string
+					_ = json.Unmarshal(body["input"], &input)
+					if input["recipient"] != pinned {
+						t.Errorf("send named %q; want the pinned handle", input["recipient"])
+					}
+					if mode == "refused" {
+						w.WriteHeader(409)
+						_ = json.NewEncoder(w).Encode(map[string]string{"error": "source binding unavailable"})
+						return
+					}
+					recorded.Store(true)
+					conn, _, _ := w.(http.Hijacker).Hijack()
+					_ = conn.Close()
+				case "/inspect":
+					if !recorded.Load() {
+						w.WriteHeader(409)
+						_ = json.NewEncoder(w).Encode(map[string]string{"error": "sql: no rows in result set"})
+						return
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{"admission": map[string]string{"state": "unknown"}})
+				default:
+					t.Errorf("unexpected port operation %s", r.URL.Path)
+				}
+			})}
+			go func() { _ = port.Serve(l) }()
+			t.Cleanup(func() { _ = port.Close() })
+			send := call("send_message", `{"to":"`+name+`","text":"ping"}`)
+			var results []string
+			var steps atomic.Int32
+			provider := completionServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var input struct {
+					Messages []harness.Message `json:"messages"`
+				}
+				_ = json.NewDecoder(r.Body).Decode(&input)
+				if n := len(input.Messages); steps.Load() > 0 {
+					results = append(results, input.Messages[n-1].Content)
+				}
+				switch steps.Add(1) {
+				case 1:
+					stream(w, harness.Message{Role: "assistant", ToolCalls: []harness.ToolCall{send}})
+				case 2:
+					again := call("send_message", send.Function.Arguments)
+					stream(w, harness.Message{Role: "assistant", ToolCalls: []harness.ToolCall{again}})
+				case 3:
+					stream(w, harness.Message{Role: "assistant", ToolCalls: []harness.ToolCall{call("send_message", `{"to":"helper","text":"ping"}`)}})
+				default:
+					stream(w, harness.Message{Role: "assistant", Content: "done"})
+				}
+			}))
+			defer provider.Close()
+			_, e := open(t, t.TempDir(), harness.Provider{BaseURL: provider.URL, Model: "synthetic", Client: provider.Client})
+			e.ConfigureMessagingPort(dir + "/port.sock")
+			if _, err = e.Execute(harness.Command{Caller: "test", ID: "start", Target: e.Target, Kind: "message", Text: "send a ping"}); err != nil {
+				t.Fatal(err)
+			}
+			until(t, "sends settled", func() bool { return !e.State().Active })
+			if len(results) != 3 {
+				t.Fatalf("tool results %q", results)
+			}
+			want, wantFirst, wantSecond := int32(1), "do not resend", "not sent again"
+			if mode == "refused" {
+				want, wantFirst, wantSecond = 2, "nothing was sent", "nothing was sent"
+			}
+			if sends.Load() != want || !strings.Contains(results[0], wantFirst) || !strings.Contains(results[1], wantSecond) {
+				t.Fatalf("sends=%d, want %d; results %q", sends.Load(), want, results[:2])
+			}
+			if !strings.Contains(results[2], "2 recipients match") || !strings.Contains(results[2], "retrying it is safe") {
+				t.Fatalf("ambiguous name result %q", results[2])
 			}
 		})
 	}

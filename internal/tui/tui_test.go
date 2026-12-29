@@ -1113,6 +1113,27 @@ func TestComposerQueueChord(t *testing.T) {
 	}
 }
 
+// "/title <text>" renames the session without prompting the model.
+func TestComposerTitleCommand(t *testing.T) {
+	_, engine, m, update := newFixtureModel(t)
+	m.caller = "tui-test"
+	m.draft.SetValue("/title  Sands helper ")
+	update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	snapshot, err := engine.Messages()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := engine.State().Session.Title.Value; got != "Sands helper" || m.draft.Value() != "" || len(snapshot.Incoming) != 0 {
+		t.Fatalf("title %q, draft %q, prompts %d; want the title set and nothing sent", got, m.draft.Value(), len(snapshot.Incoming))
+	}
+	// A draft that only mentions /title, or a queued one, is a prompt.
+	m.draft.SetValue("/titles are hard")
+	update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if snapshot, err = engine.Messages(); err != nil || len(snapshot.Incoming) != 1 || engine.State().Session.Title.Value != "Sands helper" {
+		t.Fatalf("non-command draft: %+v, %v", snapshot.Incoming, err)
+	}
+}
+
 // The mid-run scheduling marker is model-facing stored text; display strips
 // it while preserving the admitted message.
 func TestMidRunMarkerHiddenFromTranscript(t *testing.T) {

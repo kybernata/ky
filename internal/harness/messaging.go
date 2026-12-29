@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"time"
 )
@@ -450,6 +451,9 @@ func (e *Engine) runTool(ctx context.Context, run string, call ToolCall, output 
 			"target": e.Target, "backend": backend, "run_id": run,
 			"tool_call_id": call.ID, "provider": e.Session.Provider, "model": e.Session.Model,
 			"title": title, "ephemeral": e.Store.Ephemeral, "executable": e.Executable, "resume_command": e.ResumeCommand(),
+			// Which socket and which build answer, so a dev build and the
+			// installed one are told apart without reading /proc.
+			"messaging_port": e.MessagingPort, "build": buildInfo(),
 		})), nil
 	}
 	if name != "list_recipients" && name != "describe_recipient" && name != "send_message" && name != "inspect_message" && name != "reply" {
@@ -624,3 +628,17 @@ func (e *Engine) dispatchSend(ctx context.Context, run string, send OutgoingSend
 }
 
 func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }
+
+// buildInfo is this binary's module version and VCS revision, when known.
+func buildInfo() map[string]string {
+	build := map[string]string{}
+	if info, ok := debug.ReadBuildInfo(); ok {
+		build["version"] = info.Main.Version
+		for _, setting := range info.Settings {
+			if setting.Key == "vcs.revision" || setting.Key == "vcs.modified" {
+				build[setting.Key] = setting.Value
+			}
+		}
+	}
+	return build
+}

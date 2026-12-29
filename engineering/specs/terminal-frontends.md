@@ -206,7 +206,7 @@ prompt/diagnostic records are not printed into the normal transcript.
 ### Editor
 
 Local terminal input uses a small inline editor: **Enter submits**; **Ctrl+X
-submits after the current run ends**. Shift+Enter adds a newline when the
+submits after the current run ends**. A draft of `/title <text>` submitted with Enter is not a prompt: it renames this conversation through the same revision-checked native title write that Work Desk uses, and the name is what other sessions see when they list recipients. Shift+Enter adds a newline when the
 terminal sends a distinguishable modified key; Ctrl+J is the newline fallback;
 Alt+Enter remains supported. Legacy Shift+Enter can be identical to Enter and
 therefore submit; terminal, host and multiplexer bindings can intercept keys

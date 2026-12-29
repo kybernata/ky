@@ -58,14 +58,9 @@ func (p Provider) scrubDiagnostic(text string) string {
 // storage failure never authorizes retry or prevents an otherwise valid answer.
 func (e *Engine) complete(ctx context.Context, p Provider, run, purpose string, messages []Message, progress func(DeltaKind, string)) (Message, error) {
 	id := ID()
-	build := map[string]string{}
+	build := buildInfo()
 	if info, ok := debug.ReadBuildInfo(); ok {
-		build["go"], build["module"], build["version"] = info.GoVersion, info.Main.Path, info.Main.Version
-		for _, setting := range info.Settings {
-			if setting.Key == "vcs.revision" || setting.Key == "vcs.modified" {
-				build[setting.Key] = setting.Value
-			}
-		}
+		build["go"], build["module"] = info.GoVersion, info.Main.Path
 	}
 	var through int64
 	err := e.Store.db.QueryRow("SELECT COALESCE(MAX(sequence),0) FROM records WHERE session=?", e.Session.ID).Scan(&through)
