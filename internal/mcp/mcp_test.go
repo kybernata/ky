@@ -290,8 +290,10 @@ func TestStartupCancellationIsBounded(t *testing.T) {
 	if len(tools) != 0 || time.Since(started) > 4*time.Second || !strings.Contains(diagnostics.String(), "startup canceled or timed out") {
 		t.Fatalf("startup cancellation: %s", &diagnostics)
 	}
+	// The SDK sends notifications/cancelled for the abandoned initialize
+	// asynchronously, so it may or may not arrive before stdin closes.
 	log, _ := os.ReadFile(path)
-	if string(log) != "closed\n" {
+	if string(log) != "closed\n" && string(log) != "canceled\nclosed\n" {
 		t.Fatalf("startup left process running: %s", log)
 	}
 }
