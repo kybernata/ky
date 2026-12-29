@@ -100,6 +100,10 @@ type model struct {
 	notice     string
 	noticeTick int
 
+	// sendStatus is the newest message send's status line, rebuilt from
+	// history whenever its records change (harness.PortSendStatus).
+	sendStatus string
+
 	// Activity smoothing: a phase label becomes the displayed one only after
 	// it has held for phaseHold, so a tool that finishes in a blink never
 	// strobes the status row. phaseRun pins the candidate set to one run: a
@@ -717,22 +721,6 @@ func (m model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.refresh()
 		return m, nil
 	}
-	// "/title <text>" names this conversation locally instead of prompting
-	// the model; the name is what other sessions see when they list
-	// recipients. It is a revision-checked native title write.
-	if title, ok := strings.CutPrefix(strings.TrimSpace(m.draft.Value()), "/title "); s == "enter" && ok {
-		state := m.engine.State()
-		_, err := m.engine.SetTitle(harness.TitleCommand{Caller: m.caller, ID: harness.ID(), Target: m.engine.Target, Title: title, ExpectedRevision: state.Session.Title.Revision})
-		if err != nil {
-			m.error = "title not set: " + err.Error()
-		} else {
-			m.draft.Reset()
-			m.error = ""
-			m.flash("title set")
-		}
-		m.refresh()
-		return m, nil
-	}
 	if (s == "enter" || s == "ctrl+x") && strings.TrimSpace(m.draft.Value()) != "" {
 		when := ""
 		if s == "ctrl+x" {
@@ -1129,6 +1117,7 @@ func (m *model) refresh() {
 		m.error = err.Error()
 	} else if k := docKey(records); k != m.docKey {
 		m.doc = buildDocument(records)
+		m.sendStatus = oneLine(harness.PortSendStatus(records))
 		m.docKey = k
 		m.contentDirty = true
 	}
@@ -1469,6 +1458,9 @@ func (m model) statusRow(width int) string {
 	}
 	if m.state.HoldReason != "" {
 		parts = append(parts, "input held")
+	}
+	if m.sendStatus != "" {
+		parts = append(parts, m.sendStatus)
 	}
 	left := strings.Join(parts, " · ")
 	return composeRow(left, m.statusRight(width), width)

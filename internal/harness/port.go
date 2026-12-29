@@ -58,15 +58,18 @@ type portInput struct {
 
 // PortSend journals the original request before calling an optional integration.
 type PortSend struct {
-	Request  PortRequestRef  `json:"request"`
-	Binding  string          `json:"binding"`
-	Run      string          `json:"run_id"`
-	ToolCall string          `json:"tool_call_id"`
-	Kind     string          `json:"kind"`
-	Input    portInput       `json:"input"`
-	Phase    string          `json:"phase"`
-	View     json.RawMessage `json:"view,omitempty"`
-	Error    string          `json:"error,omitempty"`
+	Request  PortRequestRef `json:"request"`
+	Binding  string         `json:"binding"`
+	Run      string         `json:"run_id"`
+	ToolCall string         `json:"tool_call_id"`
+	Kind     string         `json:"kind"`
+	Input    portInput      `json:"input"`
+	// Name is the recipient's display name when it was resolved, for the
+	// sender's status line. It is not identity and the Edge ignores it.
+	Name  string          `json:"recipient_name,omitempty"`
+	Phase string          `json:"phase"`
+	View  json.RawMessage `json:"view,omitempty"`
+	Error string          `json:"error,omitempty"`
 }
 
 // ConfigureMessagingPort selects an integration explicitly, before starting work.
@@ -85,9 +88,9 @@ func portToolDefinitions() []json.RawMessage {
 	for _, definition := range []string{
 		`{"name":"list_recipients","description":"Discover recipients through the configured integration with integration-owned is_self markers. Each has a name (edge/harness/directory/title), its Edge, harness, directory name and offers. Optional filters match ignoring case. Self remains sendable. Handles pin targets for this session only; discovery does not launch work.","parameters":{"type":"object","properties":{"edge":{"type":"string"},"harness":{"type":"string"},"directory":{"type":"string"}},"additionalProperties":false}}`,
 		`{"name":"describe_recipient","description":"Refresh offers for the same recipient or reply handle, or resolve a recipient name. Never follows a replacement execution or sends input.","parameters":{"type":"object","properties":{"handle":{"type":"string"}},"required":["handle"],"additionalProperties":false}}`,
-		`{"name":"send_message","description":"Explicit peer communication through the configured integration. to is a handle from this session's listing, a recipient name, its trailing part ending in the title, or a Thread ID; a name must match exactly one recipient of a fresh listing. Returns admission/evidence, not an answer. Default next_model_boundary; after_current_run waits for that native run. Explicit native_default selects a weaker native offer, never a fallback. Inspect an uncertain request instead of sending again.","parameters":{"type":"object","properties":{"to":{"type":"string"},"offer":{"type":"string"},"text":{"type":"string"},"when":{"type":"string","enum":["next_model_boundary","after_current_run","native_default"]}},"required":["to","text"],"additionalProperties":false}}`,
+		`{"name":"send_message","description":"Explicit peer communication through the configured integration. to is a handle from this session's listing, a recipient name, its trailing part ending in the title, or a Thread ID; a name must match exactly one recipient of a fresh listing. Returns admission/evidence, not an answer. Default next_model_boundary; after_current_run waits for that native run. Explicit native_default selects a weaker native offer, never a fallback. When admission is unknown, Ky has already inspected the same request once: never resend it or offer a resend; inspect_message shows its progress.","parameters":{"type":"object","properties":{"to":{"type":"string"},"offer":{"type":"string"},"text":{"type":"string"},"when":{"type":"string","enum":["next_model_boundary","after_current_run","native_default"]}},"required":["to","text"],"additionalProperties":false}}`,
 		`{"name":"inspect_message","description":"Inspect an original outgoing request without resending or waking work. Request identity remains valid across reconnect and intentional resume.","parameters":{"type":"object","properties":{"request":{"type":"object","properties":{"scope":{"type":"string"},"id":{"type":"string"}},"required":["scope","id"],"additionalProperties":false}},"required":["request"],"additionalProperties":false}}`,
-		`{"name":"reply","description":"Explicitly reply to a local incoming message reference. Uses its retained opaque reply context, not a model-written sender or callback. Ordinary assistant prose is not sent. Explicit native_default selects a weaker native offer, never a fallback.","parameters":{"type":"object","properties":{"reference":{"type":"object","properties":{"target":{"type":"object","properties":{"store_id":{"type":"string"},"conversation_id":{"type":"string"},"execution_id":{"type":"string"}},"required":["store_id","conversation_id","execution_id"],"additionalProperties":false},"caller_id":{"type":"string"},"command_id":{"type":"string"}},"required":["target","caller_id","command_id"],"additionalProperties":false},"offer":{"type":"string"},"text":{"type":"string"},"when":{"type":"string","enum":["next_model_boundary","after_current_run","native_default"]}},"required":["reference","text"],"additionalProperties":false}}`,
+		`{"name":"reply","description":"Explicitly reply to a local incoming message reference. Uses its retained opaque reply context, not a model-written sender or callback. Ordinary assistant prose is not sent. Explicit native_default selects a weaker native offer, never a fallback. When admission is unknown, Ky has already inspected the same request once: never resend the reply or offer a resend; inspect_message shows its progress.","parameters":{"type":"object","properties":{"reference":{"type":"object","properties":{"target":{"type":"object","properties":{"store_id":{"type":"string"},"conversation_id":{"type":"string"},"execution_id":{"type":"string"}},"required":["store_id","conversation_id","execution_id"],"additionalProperties":false},"caller_id":{"type":"string"},"command_id":{"type":"string"}},"required":["target","caller_id","command_id"],"additionalProperties":false},"offer":{"type":"string"},"text":{"type":"string"},"when":{"type":"string","enum":["next_model_boundary","after_current_run","native_default"]}},"required":["reference","text"],"additionalProperties":false}}`,
 	} {
 		definitions = append(definitions, json.RawMessage(`{"type":"function","function":`+definition+`}`))
 	}
@@ -169,11 +172,17 @@ func (e *Engine) portTool(ctx context.Context, run string, call ToolCall) (strin
 		var view json.RawMessage
 		_, err := nativeRequest(ctx, e.MessagingPort, "POST", "/inspect", map[string]any{"binding": old.Binding, "request": old.Request}, &view)
 		if err != nil {
-			old.Error = "inspection unavailable; retained evidence unchanged: " + err.Error()
+			old.Error = "inspection unavailable; retained evidence unchanged (" + err.Error() + ")"
+			if !refused(old) {
+				old.Error += ": " + uncertainSend
+			}
 		} else {
 			old.View, old.Error = view, ""
 			if old.Phase != "refused" {
 				old.Phase = "observed"
+			}
+			if admissionState(view) == "unknown" {
+				old.Error = "admission still unknown: " + uncertainSend
 			}
 		}
 		return old, e.Store.Append(e.Session.ID, run, "port_send", old)
@@ -277,7 +286,7 @@ func (e *Engine) portTool(ctx context.Context, run string, call ToolCall) (strin
 		return "", errors.New("nothing was sent: several delivery offers match; pass offer with one of their handles")
 	}
 	input.Offer = matching[0].Handle
-	send := PortSend{Request: PortRequestRef{binding.Scope, ID()}, Binding: binding.Binding, Run: run, ToolCall: call.ID, Kind: call.Function.Name, Input: input, Phase: "intended"}
+	send := PortSend{Request: PortRequestRef{binding.Scope, ID()}, Binding: binding.Binding, Run: run, ToolCall: call.ID, Kind: call.Function.Name, Input: input, Name: recipient.Name, Phase: "intended"}
 	// A model that resends after an uncertain result would create a new
 	// request and could deliver twice. An identical earlier request that
 	// may still take effect is inspected and returned instead; only one
@@ -291,7 +300,7 @@ func (e *Engine) portTool(ctx context.Context, run string, call ToolCall) (strin
 			return "", err
 		}
 		if !refused(old) {
-			old.Error = strings.TrimPrefix(old.Error+"; ", "; ") + "not sent again: an identical earlier request may still take effect; inspect it instead"
+			old.Error = "not sent again: an identical earlier request may still take effect, and this result is its inspection. Do not resend it or offer a resend; tell the person it is not confirmed yet"
 			return string(mustJSON(old)), nil
 		}
 	}
@@ -305,7 +314,10 @@ func (e *Engine) portTool(ctx context.Context, run string, call ToolCall) (strin
 	_, err = nativeRequest(ctx, e.MessagingPort, "POST", "/"+send.Kind, send, &send.View)
 	if err == nil {
 		send.Phase = "observed"
-	} else {
+	}
+	// An answered send can still leave admission unknown, as when the Hub's
+	// response was lost; it is settled exactly like a failed call.
+	if err != nil || admissionState(send.View) == "unknown" {
 		// Inspect the same request once. A completed refusal with no
 		// recorded request sent nothing; anything else may still arrive.
 		var view json.RawMessage
@@ -315,13 +327,18 @@ func (e *Engine) portTool(ctx context.Context, run string, call ToolCall) (strin
 		case inspectErr == nil:
 			send.View, send.Phase = view, "observed"
 			if admissionState(view) == "unknown" {
-				send.Error = "the send response was lost and the Hub has not confirmed admission yet; inspect this request later, do not resend"
+				send.Error = "admission unknown after one inspection: " + uncertainSend
 			}
+		case err == nil:
+			send.Error = "admission unknown, and inspecting it failed (" + inspectErr.Error() + "): " + uncertainSend
 		case errors.As(err, &refusal) && errors.As(inspectErr, &missing) && strings.Contains(missing.code, "no rows"):
 			send.Phase, send.Error = "refused", "nothing was sent: "+refusal.code
 		default:
-			send.Error = "integration response unknown (" + err.Error() + "); the message may still arrive. Inspect this request later, do not resend"
+			send.Error = "integration response unknown (" + err.Error() + "): " + uncertainSend
 		}
+	}
+	if send.Error == "" && admissionState(send.View) == "refused" {
+		send.Error = "nothing was sent: the Hub refused this request (" + admissionReason(send.View) + "). If it names a changed or replaced recipient, list recipients again and choose; never retarget on your own"
 	}
 	if err := e.Store.Append(e.Session.ID, run, "port_send", send); err != nil {
 		return "original integration request: " + string(mustJSON(send.Request)), err
@@ -329,15 +346,108 @@ func (e *Engine) portTool(ctx context.Context, run string, call ToolCall) (strin
 	return string(mustJSON(send)), nil
 }
 
+// messagingListingNote tells an agent when peers can find this session, for
+// whoami. The Edge publishes a session only from a directory inside one of
+// its ky component's enabled scopes, and only once its first prompt is
+// saved; a listing shows it about a minute later.
+const messagingListingNote = "Peers can list this session only while directory is inside an enabled scope of the Edge's ky component, and only after its first prompt is saved; it then appears in listings within about a minute. Until then peers cannot find it by name or listing. Outside every scope, this session's own messaging calls are refused with an error naming this directory and the enabled scopes"
+
+// uncertainSend is the outcome table's step for a request whose admission is
+// unknown. A model that offered a resend after one such reply would have
+// made a second request that could deliver twice.
+const uncertainSend = "the message may still arrive. Do not resend it and do not offer or suggest a resend, even manually: a new send is a new request and could deliver twice. Tell the person it is not confirmed yet and that inspect_message with this request shows its progress"
+
 // admissionState is the Hub admission state an Edge view reports, or "".
 func admissionState(view json.RawMessage) string {
-	var v struct {
-		Admission struct {
-			State string `json:"state"`
-		} `json:"admission"`
-	}
+	return portView(view).Admission.State
+}
+
+func admissionReason(view json.RawMessage) string {
+	return portView(view).Admission.Reason
+}
+
+// portViewFields are the parts of an Edge message view Ky reads.
+type portViewFields struct {
+	Admission struct {
+		State  string `json:"state"`
+		Reason string `json:"reason"`
+	} `json:"admission"`
+	Delivery struct {
+		State string `json:"state"`
+	} `json:"delivery"`
+}
+
+func portView(view json.RawMessage) portViewFields {
+	var v portViewFields
 	_ = json.Unmarshal(view, &v)
-	return v.Admission.State
+	return v
+}
+
+// PortSendStatus is the sender's one line for the newest port send or reply
+// in records: Hub admission, native delivery as the retained inspect
+// evidence last showed it, and whether a reply linked through
+// in_reply_to.local_request is in history. It reads only records, so it
+// never inspects or sends; it is empty when nothing was sent.
+func PortSendStatus(records []Record) string {
+	latest := map[PortRequestRef]PortSend{}
+	var newest PortRequestRef
+	replied := map[PortRequestRef]bool{}
+	for _, r := range records {
+		switch r.Kind {
+		case "port_send":
+			var s PortSend
+			if json.Unmarshal(r.Data, &s) != nil {
+				continue
+			}
+			if _, seen := latest[s.Request]; !seen {
+				newest = s.Request
+			}
+			latest[s.Request] = s
+		case "incoming_message":
+			var c Command
+			if json.Unmarshal(r.Data, &c) == nil && c.Integration != nil && c.Integration.InReplyTo != nil && c.Integration.InReplyTo.LocalRequest != nil {
+				replied[*c.Integration.InReplyTo.LocalRequest] = true
+			}
+		}
+	}
+	s, ok := latest[newest]
+	if !ok {
+		return ""
+	}
+	label := "message"
+	if s.Kind == "reply" {
+		label = "reply"
+	}
+	// The name's last part, its title or directory, keeps the states on an
+	// 80-column row; the full name is in the tool result.
+	if name := s.Name[strings.LastIndex(s.Name, "/")+1:]; name != "" {
+		label += " to " + name
+	}
+	view := portView(s.View)
+	var parts []string
+	switch {
+	case refused(s):
+		parts = append(parts, "refused, nothing sent")
+	case view.Admission.State == "accepted" || replied[s.Request]:
+		// A linked reply proves admission even before an inspection shows it.
+		parts = append(parts, "admitted")
+		switch view.Delivery.State {
+		case "pending", "included":
+			parts = append(parts, "delivered ("+view.Delivery.State+")")
+		case "held":
+			parts = append(parts, "held by recipient")
+		case "ended":
+			parts = append(parts, "not delivered: recipient ended")
+		}
+	case s.Phase == "intended" || s.Phase == "dispatch_entered":
+		parts = append(parts, "sending")
+	default:
+		parts = append(parts, "admission unknown, don't resend")
+	}
+	if replied[s.Request] {
+		parts = append(parts, "reply received")
+	}
+	return label + ": " + strings.Join(parts, " · ")
 }
 
 func refused(s PortSend) bool { return s.Phase == "refused" || admissionState(s.View) == "refused" }

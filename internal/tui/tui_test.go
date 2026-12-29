@@ -1113,24 +1113,20 @@ func TestComposerQueueChord(t *testing.T) {
 	}
 }
 
-// "/title <text>" renames the session without prompting the model.
-func TestComposerTitleCommand(t *testing.T) {
+// The TUI has no /title command: the agent's set_title tool names the
+// session when the person asks. A draft starting with /title is a prompt,
+// sent as written, and the title stays unset.
+func TestComposerTitleDraftIsAPrompt(t *testing.T) {
 	_, engine, m, update := newFixtureModel(t)
 	m.caller = "tui-test"
-	m.draft.SetValue("/title  Sands helper ")
+	m.draft.SetValue("/title x")
 	update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	snapshot, err := engine.Messages()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := engine.State().Session.Title.Value; got != "Sands helper" || m.draft.Value() != "" || len(snapshot.Incoming) != 0 {
-		t.Fatalf("title %q, draft %q, prompts %d; want the title set and nothing sent", got, m.draft.Value(), len(snapshot.Incoming))
-	}
-	// A draft that only mentions /title, or a queued one, is a prompt.
-	m.draft.SetValue("/titles are hard")
-	update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if snapshot, err = engine.Messages(); err != nil || len(snapshot.Incoming) != 1 || engine.State().Session.Title.Value != "Sands helper" {
-		t.Fatalf("non-command draft: %+v, %v", snapshot.Incoming, err)
+	if len(snapshot.Incoming) != 1 || snapshot.Incoming[0].Command.Text != "/title x" || engine.State().Session.Title.Value != "" || m.draft.Value() != "" {
+		t.Fatalf("prompts %+v, title %q, draft %q; want /title x sent as a prompt and no title", snapshot.Incoming, engine.State().Session.Title.Value, m.draft.Value())
 	}
 }
 
@@ -1145,6 +1141,56 @@ func TestMidRunMarkerHiddenFromTranscript(t *testing.T) {
 	view := ansi.Strip(m.View().Content)
 	if !strings.Contains(view, "steer now") || strings.Contains(view, "arrived while you were working") {
 		t.Fatalf("marked user message rendered wrong:\n%s", view)
+	}
+}
+
+// The status row follows the newest message send through its retained
+// inspect evidence: unknown, admitted, delivered, and a reply linked
+// through in_reply_to.local_request. An older request's later inspection
+// does not take the line over.
+func TestStatusRowFollowsNewestSend(t *testing.T) {
+	store, _, m, update := newFixtureModel(t)
+	sid := m.engine.Session.ID
+	status := func() string {
+		t.Helper()
+		update(tick{})
+		return ansi.Strip(m.statusRow(200))
+	}
+	if got := status(); strings.Contains(got, "message") {
+		t.Fatalf("status before any send: %q", got)
+	}
+	older := harness.PortRequestRef{Scope: "s", ID: "older"}
+	request := harness.PortRequestRef{Scope: "s", ID: "ping"}
+	send := func(ref harness.PortRequestRef, phase, view string) {
+		appendFixture(t, store, sid, "run-1", "port_send", harness.PortSend{Request: ref, Kind: "send_message", Name: "edge_local/ky/kybernata/Sands helper", Phase: phase, View: json.RawMessage(view)})
+	}
+	send(older, "observed", `{"admission":{"state":"accepted"}}`)
+	send(request, "dispatch_entered", "")
+	if got := status(); !strings.Contains(got, "message to Sands helper: sending") {
+		t.Fatalf("in-flight status: %q", got)
+	}
+	steps := []struct{ view, want string }{
+		{`{"admission":{"state":"unknown"}}`, "admission unknown, don't resend"},
+		{`{"admission":{"state":"accepted"},"delivery":{"state":"pending"}}`, "admitted · delivered (pending)"},
+		{`{"admission":{"state":"accepted"},"delivery":{"state":"included"}}`, "admitted · delivered (included)"},
+	}
+	for _, step := range steps {
+		send(request, "observed", step.view)
+		// A later inspection of the older request is not the newest send.
+		send(older, "observed", `{"admission":{"state":"refused"}}`)
+		if got := status(); !strings.HasSuffix(strings.TrimSpace(got), "Sands helper: "+step.want) {
+			t.Fatalf("status after %s: %q; want it to end %q", step.view, got, step.want)
+		}
+	}
+	appendFixture(t, store, sid, "run-2", "incoming_message", harness.Command{
+		Caller: "peer", ID: "r1", Target: m.engine.Target, Kind: "message", Text: "pong",
+		Integration: &harness.IntegrationContext{InReplyTo: &struct {
+			MessageHandle string                  `json:"message_handle"`
+			LocalRequest  *harness.PortRequestRef `json:"local_request,omitempty"`
+		}{MessageHandle: "sent-1", LocalRequest: &request}},
+	})
+	if got := status(); !strings.HasSuffix(strings.TrimSpace(got), "admitted · delivered (included) · reply received") {
+		t.Fatalf("status after the reply: %q", got)
 	}
 }
 

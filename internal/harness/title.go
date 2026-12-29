@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -113,4 +114,47 @@ func (e *Engine) SetTitle(c TitleCommand) (TitleReceipt, error) {
 	}
 	e.Session.Title = r.Title
 	return r, nil
+}
+
+// setTitleTool is the model's set_title: one revision-checked write of this
+// session's own title, the same one POST /v2/title makes. It reads the
+// current revision just before writing unless the model names one, so it
+// overwrites an earlier rename. The command ID is the run and tool call, so
+// a repaired or replayed call returns its first receipt instead of writing
+// again.
+func (e *Engine) setTitleTool(run string, call ToolCall) (string, error) {
+	var args struct {
+		Title            string  `json:"title"`
+		ExpectedRevision *string `json:"expected_revision"`
+	}
+	decoder := json.NewDecoder(strings.NewReader(call.Function.Arguments))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&args); err != nil {
+		return "", err
+	}
+	const caller = "ky-set-title"
+	id := run + ":" + call.ID
+	revision := e.State().Session.Title.Revision
+	var prior []byte
+	if args.ExpectedRevision != nil {
+		revision = *args.ExpectedRevision
+	} else if e.Store.db.QueryRow("SELECT receipt FROM title_commands WHERE caller=? AND id=?", caller, id).Scan(&prior) == nil {
+		// A replay repeats the revision its first attempt read.
+		var first TitleReceipt
+		if err := json.Unmarshal(prior, &first); err != nil {
+			return "", fmt.Errorf("title not changed: %w", err)
+		}
+		revision = first.Command.ExpectedRevision
+	}
+	receipt, err := e.SetTitle(TitleCommand{Caller: caller, ID: id, Target: e.Target, Title: args.Title, ExpectedRevision: revision})
+	switch {
+	case errors.Is(err, ErrTitleRevision):
+		now := e.State().Session.Title
+		return "", fmt.Errorf("title not changed: the title changed since revision %q and is now %q at revision %q; ask the person before renaming again", revision, now.Value, now.Revision)
+	case errors.Is(err, ErrInvalid):
+		return "", errors.New("title not changed: a title must be non-empty text on one line, without control characters")
+	case err != nil:
+		return "", fmt.Errorf("title not changed: %w", err)
+	}
+	return string(mustJSON(map[string]any{"title": receipt.Title.Value, "revision": receipt.Title.Revision, "changed": receipt.Changed})), nil
 }

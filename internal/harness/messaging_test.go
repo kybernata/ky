@@ -613,6 +613,8 @@ func TestModelIdentitySelfDiscoveryAndResume(t *testing.T) {
 			Executable    string         `json:"executable"`
 			ResumeCommand string         `json:"resume_command"`
 			MessagingPort string         `json:"messaging_port"`
+			Directory     string         `json:"directory"`
+			Listing       string         `json:"messaging_listing"`
 		}
 		var recipients []recipient
 		for _, record := range history {
@@ -640,6 +642,12 @@ func TestModelIdentitySelfDiscoveryAndResume(t *testing.T) {
 		}
 		if identity.MessagingPort != e.MessagingPort {
 			t.Fatalf("whoami messaging port %q; want %q", identity.MessagingPort, e.MessagingPort)
+		}
+		// With a port, whoami says when peers can list this session: from a
+		// directory inside the Edge's scopes, after a first prompt.
+		port := e.MessagingPort != ""
+		if (identity.Directory == e.Session.Directory) != port || strings.Contains(identity.Listing, "first prompt") != port || strings.Contains(identity.Listing, "enabled scope") != port {
+			t.Fatalf("whoami directory %q and listing note %q with port %q", identity.Directory, identity.Listing, e.MessagingPort)
 		}
 		if identity.Target != e.Target || identity.Backend != backend {
 			t.Fatalf("wrong local identity: %+v", identity)
@@ -834,10 +842,12 @@ func TestOpaquePortReplyAndOriginalRequestRecovery(t *testing.T) {
 }
 
 // A name resolves to the pinned handle the Edge returns, and the send names
-// that handle. After a lost result an identical send is inspected, never
-// sent again, until the first is known to be refused.
+// that handle. After a lost result, or an answer whose admission is still
+// unknown (Hybrid's reply at 15:11Z on 2026-12-29), Ky inspects the same
+// request once and the result forbids a resend; an identical send is
+// inspected, never sent again, until the first is known to be refused.
 func TestPortSendByNameDoesNotDuplicateUncertainSends(t *testing.T) {
-	for _, mode := range []string{"lost", "refused"} {
+	for _, mode := range []string{"lost", "answered_unknown", "refused"} {
 		t.Run(mode, func(t *testing.T) {
 			const name, pinned = "edge_local/ky/kybernata/Sands helper", "recipient-pinned"
 			dir := runtimeDirectory(t)
@@ -845,7 +855,7 @@ func TestPortSendByNameDoesNotDuplicateUncertainSends(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var sends atomic.Int32
+			var sends, inspects atomic.Int32
 			var recorded atomic.Bool
 			port := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var body map[string]json.RawMessage
@@ -875,9 +885,14 @@ func TestPortSendByNameDoesNotDuplicateUncertainSends(t *testing.T) {
 						return
 					}
 					recorded.Store(true)
+					if mode == "answered_unknown" {
+						_ = json.NewEncoder(w).Encode(map[string]any{"admission": map[string]string{"state": "unknown"}, "submit_error": map[string]string{"call": "SubmitOperation", "code": "unavailable", "message": "current local client authority is unavailable"}})
+						return
+					}
 					conn, _, _ := w.(http.Hijacker).Hijack()
 					_ = conn.Close()
 				case "/inspect":
+					inspects.Add(1)
 					if !recorded.Load() {
 						w.WriteHeader(409)
 						_ = json.NewEncoder(w).Encode(map[string]string{"error": "sql: no rows in result set"})
@@ -923,12 +938,17 @@ func TestPortSendByNameDoesNotDuplicateUncertainSends(t *testing.T) {
 			if len(results) != 3 {
 				t.Fatalf("tool results %q", results)
 			}
-			want, wantFirst, wantSecond := int32(1), "do not resend", "not sent again"
+			// The first send is inspected once, and the identical second
+			// send is answered by inspecting the first instead of sending.
+			want, wantInspects, wantFirst, wantSecond := int32(1), int32(2), "do not offer or suggest a resend", "Do not resend it or offer a resend"
 			if mode == "refused" {
 				want, wantFirst, wantSecond = 2, "nothing was sent", "nothing was sent"
 			}
-			if sends.Load() != want || !strings.Contains(results[0], wantFirst) || !strings.Contains(results[1], wantSecond) {
-				t.Fatalf("sends=%d, want %d; results %q", sends.Load(), want, results[:2])
+			if sends.Load() != want || inspects.Load() != wantInspects || !strings.Contains(results[0], wantFirst) || !strings.Contains(results[1], wantSecond) {
+				t.Fatalf("sends=%d, want %d; inspects=%d, want %d; results %q", sends.Load(), want, inspects.Load(), wantInspects, results[:2])
+			}
+			if mode != "refused" && !strings.Contains(results[0], "inspect_message") {
+				t.Fatalf("uncertain result does not name the safe next step: %q", results[0])
 			}
 			if !strings.Contains(results[2], "2 recipients match") || !strings.Contains(results[2], "retrying it is safe") {
 				t.Fatalf("ambiguous name result %q", results[2])

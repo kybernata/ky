@@ -1132,7 +1132,7 @@ func TestCompactionCatchesUpEligibleArrivalsBeforeWorkSnapshot(t *testing.T) {
 	defer server.Close()
 	s, e := open(t, t.TempDir(), harness.Provider{BaseURL: server.URL, Client: server.Client, Model: "synthetic"})
 	seedContext(t, s, e, 4)
-	if err := e.ConfigureCompaction(harness.CompactionOptions{Window: 16000, KeepRecent: 1000, SummaryOutput: 300}); err != nil {
+	if err := e.ConfigureCompaction(harness.CompactionOptions{Window: 17000, KeepRecent: 1000, SummaryOutput: 300}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.Execute(harness.Command{Caller: "test", ID: "begin", Target: e.Target, Kind: "message", Text: "begin work and keep this verbatim"}); err != nil {
@@ -1167,7 +1167,8 @@ func TestCompactionDefaultRecentTargetAllowsShorterSafeSuffix(t *testing.T) {
 					if len(input.Tools) == 0 {
 						wantOutput := 8192
 						if automatic {
-							wantOutput = 1600
+							// The default summary output is a tenth of the window.
+							wantOutput = 1700
 						}
 						if input.MaxTokens != wantOutput {
 							t.Errorf("default summary output = %d, want %d", input.MaxTokens, wantOutput)
@@ -1209,7 +1210,7 @@ func TestCompactionDefaultRecentTargetAllowsShorterSafeSuffix(t *testing.T) {
 					t.Fatal(err)
 				}
 				if automatic {
-					if err := e.ConfigureCompaction(harness.CompactionOptions{Window: 16000}); err != nil {
+					if err := e.ConfigureCompaction(harness.CompactionOptions{Window: 17000}); err != nil {
 						t.Fatal(err)
 					}
 					sendContext(t, e, fresh)

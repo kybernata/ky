@@ -598,6 +598,8 @@ func toolNoun(name string) (string, string) {
 		return "content search", "content searches"
 	case "whoami":
 		return "whoami call", "whoami calls"
+	case "set_title":
+		return "title change", "title changes"
 	case "list_recipients":
 		return "recipient list", "recipient lists"
 	case "describe_recipient":
